@@ -25,7 +25,15 @@ Instead of a static script, we built a web interface that separates the roles of
 * **Receiver:** Receives the scrambled quantum state vector (which looks like random noise) and the classical correction key.
 * **Why:** This structure simulates a true physical network where the quantum state and the classical key travel separately.
 
-### 3. Strict "No-Cheating" Verification
+### 3. Double Entanglement and Entanglement Swapping
+The quantum bridge uses a more advanced protocol than standard single-pair teleportation. Instead of creating one Bell pair, the system creates **two independent EPR (Einstein-Podolsky-Rosen) pairs**:
+* **EPR Pair 1:** Entangles the sender's bridge qubit with an intermediate node qubit.
+* **EPR Pair 2:** Entangles the intermediate node qubit with the receiver's qubit.
+
+The intermediate node then performs a **Bell State Measurement (BSM)** on its two qubits (one from each pair), which destroys the local entanglement and **transfers (swaps)** the entanglement directly between the sender and the receiver. After the swap, the sender and receiver share an entangled state even though they were never directly connected.
+* **Why:** This Entanglement Swapping protocol is the foundation of how a real **Quantum Repeater** works and is the core mechanism for long-distance quantum communication in a Quantum Internet. It allows quantum information to travel through intermediate nodes without ever being "read" by those nodes.
+
+### 4. Strict "No-Cheating" Verification
 We removed all shortcuts from the network payload. The server does not send the original or restored image to the receiver. 
 * **Why:** To prove the security of the protocol. The receiver's browser receives only the scrambled noise. The browser must run local JavaScript math to apply the Pauli-X and Pauli-Z corrections using the classical key to reconstruct the image. Without the key, the image remains mathematically unreadable, demonstrating the "Blind Receiver" security model.
 
