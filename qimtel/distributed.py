@@ -13,12 +13,12 @@ Architecture (the same split SimulaQron uses):
   and classical bits.
 
 Usage:
-    python -m qimtel.distributed demo --image diamond_16x16.png --side 8 --hops 2 --shots 300
+    python -m qimtel.distributed demo --image assets/diamond_16x16.png --side 8 --hops 2 --shots 300
 or start the pieces by hand:
     python -m qimtel.distributed server --hops 2 --port 7000
     python -m qimtel.distributed node Bob   --hops 2 --port 7000 --shots 300 --side 8
     python -m qimtel.distributed node R1    --hops 2 --port 7000 --shots 300 --side 8
-    python -m qimtel.distributed node Alice --hops 2 --port 7000 --shots 300 --image diamond_16x16.png --side 8
+    python -m qimtel.distributed node Alice --hops 2 --port 7000 --shots 300 --image assets/diamond_16x16.png --side 8
 """
 from __future__ import annotations
 

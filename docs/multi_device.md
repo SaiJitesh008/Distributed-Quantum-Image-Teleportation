@@ -44,7 +44,7 @@ python -m qimtel.distributed node R4    --hops 5 --side 16 --shots 4096 --server
 python -m qimtel.distributed node R3    --hops 5 --side 16 --shots 4096 --server 192.168.1.10
 python -m qimtel.distributed node R2    --hops 5 --side 16 --shots 4096 --server 192.168.1.10
 python -m qimtel.distributed node R1    --hops 5 --side 16 --shots 4096 --server 192.168.1.10
-python -m qimtel.distributed node Alice --hops 5 --side 16 --shots 4096 --server 192.168.1.10 --image input_image.png
+python -m qimtel.distributed node Alice --hops 5 --side 16 --shots 4096 --server 192.168.1.10 --image assets/input_image.png
 ```
 
 `bob.json` then contains Bob's reconstructed image, his measurement counts, the timings and the per-node network traffic. Use `--hops 1` with only Alice and Bob for the two-device version.

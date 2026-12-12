@@ -36,7 +36,7 @@ from qimtel.readout import psnr, ssim  # noqa: E402
 
 OUT = ROOT / "experiments" / "results" / "network"
 FIG = ROOT / "experiments" / "figures"
-IMAGE = str(ROOT / "input_image.png")
+IMAGE = str(ROOT / "assets" / "input_image.png")
 COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]
 MARKERS = ["o", "s", "^", "D"]
 SIZES = [2, 4, 8, 16]

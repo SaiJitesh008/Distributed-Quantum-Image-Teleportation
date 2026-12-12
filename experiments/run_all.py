@@ -49,8 +49,8 @@ def images(side: int) -> dict[str, np.ndarray]:
     y, x = np.mgrid[0:side, 0:side]
     checker = (((x // max(side // 4, 1)) + (y // max(side // 4, 1))) % 2) * 205.0 + 25
     return {
-        "diamond": load_image(str(ROOT / "diamond_16x16.png"), side),
-        "photo": load_image(str(ROOT / "input_image.png"), side),
+        "diamond": load_image(str(ROOT / "assets" / "diamond_16x16.png"), side),
+        "photo": load_image(str(ROOT / "assets" / "input_image.png"), side),
         "checker": checker,
     }
 

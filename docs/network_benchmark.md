@@ -6,7 +6,7 @@ Reproduce with `python experiments/network_benchmark.py` (raw runs in `experimen
 
 - **Nodes.** 40 runs: 4 image sizes × 5 path lengths (2 to 6 nodes: Alice, up to 4 repeaters, Bob) × 2 link qualities (perfect links, F = 0.97).
 - **Separation.** Every node is a separate OS process. It talks to the quantum back-end and to the other nodes only over TCP, using the same code that runs on separate devices (see [multi_device.md](multi_device.md)). Here all processes ran on one 4-core machine.
-- **Image.** The project's own photo `input_image.png`, resized to 2x2, 4x4, 8x8 and 16x16. With QPIE that is 2, 4, 6 and 8 qubits.
+- **Image.** The project's own photo `assets/input_image.png`, resized to 2x2, 4x4, 8x8 and 16x16. With QPIE that is 2, 4, 6 and 8 qubits.
 - **Copies teleported per run.** 1,024 (2x2), 2,048 (4x4) and 4,096 (8x8 and 16x16). Every copy is prepared by Alice, teleported hop by hop with entanglement swapping at every repeater, corrected by Bob from classical bits alone, and measured once by Bob.
 - **Model check.** Each run is compared with the prediction of the product-channel model in `docs/paper.md` (mean of 30 simulated repetitions).
 

@@ -156,5 +156,5 @@ These sizes fit current IBM devices that support dynamic circuits.
 pip install -r requirements.txt
 python -m pytest -q                    # 28 tests
 python experiments/run_all.py          # all tables and figures (~5 min)
-python -m qimtel.distributed demo --image diamond_16x16.png --side 8 --hops 3 --shots 300
+python -m qimtel.distributed demo --image assets/diamond_16x16.png --side 8 --hops 3 --shots 300
 ```

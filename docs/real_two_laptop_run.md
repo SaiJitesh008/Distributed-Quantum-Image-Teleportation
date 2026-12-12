@@ -1,6 +1,6 @@
 # Real two-laptop run (12 Dec 2026)
 
-The web demo was run on **two physical laptops** on the same network. Alice's laptop ran `python app.py`; Bob's laptop opened `http://10.108.54.34:5000` in a browser (Brave). This page reports what the screenshots show, what went wrong, and what was changed. The qubits are still emulated on Alice's laptop (see [two_laptop_demo.md](two_laptop_demo.md)); what is real here is the separation: two machines, and Bob's machine only ever receives detector clicks and correction bits.
+The web demo was run on **two physical laptops** on the same network. Alice's laptop ran `python app.py`; Bob's laptop opened `http://10.108.54.34:5000` in a browser (Brave). All 18 original screenshots and photos from the run are in [live_demo.md](live_demo.md). This page reports what they show, what went wrong, and what was changed. The qubits are still emulated on Alice's laptop (see [two_laptop_demo.md](two_laptop_demo.md)); what is real here is the separation: two machines, and Bob's machine only ever receives detector clicks and correction bits.
 
 ## Results
 
@@ -24,9 +24,9 @@ Quantum edge detection (QHED) was also run on coffee (4 nodes, F = 1) and cat (6
 4. **Resource counts are exact.** EPR pairs = copies × qubits × links: 4,096 × 8 × {1, 3, 5} = 32,768, 98,304 and 163,840, as displayed.
 5. **Low fidelity behaves as the model predicts.** At F = 0.90 over 5 links, each qubit flips with q = (1 − w⁵)/2 = 0.256, with w = (4F − 1)/3. Bob's corrected images are only slightly better than noise (12.4 and 15.9 dB). The model's average for this setting is 12.7 dB.
 
-![Bob, horse, 2 nodes, F = 1](img/real_run/bob_horse_2nodes_F1.jpg)
-![Bob's wire inspector](img/real_run/bob_wire_inspector.jpg)
-![Alice, 6 nodes, F = 0.90: the old noise inversion collapses to speckle](img/real_run/alice_6nodes_F090.jpg)
+![Bob, horse, 2 nodes, F = 1](img/live_demo/bob_01_horse_2nodes_F1.jpeg)
+![Bob's wire inspector](img/live_demo/bob_04_wire_inspector.jpeg)
+![Alice, 6 nodes, F = 0.90: the old noise inversion collapses to speckle](img/live_demo/alice_05_6nodes_F090_old_inversion.png)
 
 ## What went wrong, and the fixes
 
@@ -64,7 +64,7 @@ The fix was re-run in two browsers with the same settings (F = 0.90, 6 nodes). M
 | coins 8x8 | 12.90 | 16.27 | **17.79** (SSIM 0.56 → 0.73) |
 | clock 4x4 | 11.00 | 12.39 | **15.33** |
 
-![Re-test after the fix](img/real_run/fixed_6nodes_F090_table.png)
+![Re-test after the fix](img/live_demo/after_fix_6nodes_F090_table.png)
 
 ### 2. Edge-detection runs stayed on "waiting", which looked like duplicate rows
 

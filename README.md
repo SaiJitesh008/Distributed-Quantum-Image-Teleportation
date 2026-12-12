@@ -5,7 +5,7 @@ A faithful, node-separated simulation of **teleporting quantum images through an
 > Research write-up with every result: **[docs/paper.md](docs/paper.md)**
 > Multi-node benchmark (2x2 to 16x16 images over 2 to 6 node processes): **[docs/network_benchmark.md](docs/network_benchmark.md)**
 > Running the nodes on separate real devices: **[docs/multi_device.md](docs/multi_device.md)**
-> **Real run on two physical laptops** (results, the low-fidelity failure and its fix): **[docs/real_two_laptop_run.md](docs/real_two_laptop_run.md)**
+> **Real run on two physical laptops** (results, the low-fidelity failure and its fix): **[docs/real_two_laptop_run.md](docs/real_two_laptop_run.md)**, with all original screenshots in **[docs/live_demo.md](docs/live_demo.md)**
 > Two-laptop web demo with 16 real test images, and the audit that no image data reaches Bob: **[docs/two_laptop_demo.md](docs/two_laptop_demo.md)**
 
 ![QIMTEL landing page](docs/img/landing.png)
@@ -68,7 +68,7 @@ pip install -r requirements.txt
 python app.py                         # choose ALICE / BOB / EVE; Alice has a 16-image test gallery
 
 # real multi-process network: Alice, repeaters and Bob are separate OS processes over TCP
-python -m qimtel.distributed demo --image diamond_16x16.png --side 8 --hops 3 --shots 300
+python -m qimtel.distributed demo --image assets/diamond_16x16.png --side 8 --hops 3 --shots 300
 
 # 40-run benchmark: 2x2..16x16 images over 2..6 node processes
 python experiments/network_benchmark.py
