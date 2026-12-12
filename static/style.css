@@ -267,3 +267,9 @@ select {
 .btn.back { margin-left: 8px; padding: 7px 10px; font-size: 11px; }
 .btn.stop:not(:disabled) { background: var(--bad); border-color: var(--bad); color: var(--bg); box-shadow: 4px 4px 0 var(--text); }
 label.btn.disabled { opacity: .35; pointer-events: none; }
+.progress.eve div { background: repeating-linear-gradient(90deg, var(--eve) 0 6px, transparent 6px 8px); }
+.panel.eve-guess canvas { border-color: var(--eve); box-shadow: 6px 6px 0 rgba(255,79,163,.3); }
+.eve-explain { flex: 1; min-width: 280px; max-width: 620px; }
+.eve-explain h4 { font: 700 12px var(--mono); letter-spacing: 2px; color: var(--eve); margin: 0 0 10px; }
+.eve-explain p { color: #c4c3bd; font-size: 14px; margin: 0 0 10px; }
+th.eve-col { color: var(--eve) !important; }

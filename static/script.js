@@ -117,8 +117,8 @@ socket.on('alice_session', (s) => {
     const edges = s.task === 'edges';
     const meta = `${s.side}x${s.side} &middot; ${s.hops + 1} nodes &middot; F ${(+s.fidelity).toFixed(2)}<br>${edges ? 'edge detection' : 'rebuild'} &middot; ${s.shots.toLocaleString()} copies`;
     tr.innerHTML = `<td><b>${s.label.split('/').pop()}</b><br><span class="muted small">${meta}</span></td><td></td>` +
-        (edges ? `<td colspan="3" class="muted">waiting for Bob's edge maps</td>`
-               : `<td class="muted">waiting</td><td class="muted">waiting</td><td class="muted">-</td>`);
+        (edges ? `<td colspan="3" class="muted">waiting for Bob's edge maps</td><td class="muted">-</td>`
+               : `<td class="muted">waiting</td><td class="muted">waiting</td><td class="muted">-</td><td class="muted">${s.eve_online ? 'waiting' : 'no Eve online'}</td>`);
     tr.children[1].appendChild(canvasOf(s.image.flat(), s.side));
     $('verify-table').querySelector('tbody').prepend(tr);
     aliceRows[s.sid] = tr;
@@ -156,6 +156,14 @@ socket.on('verification', (v) => {
             (v[k].ssim !== null && v[k].ssim !== undefined ? `<br><span class="muted small">SSIM ${v[k].ssim}</span>` : ''));
     });
 });
+socket.on('eve_verification', (v) => {
+    const tr = aliceRows[v.sid]; if (!tr) return;
+    const cell = tr.lastElementChild; cell.innerHTML = ''; cell.classList.remove('muted');
+    cell.appendChild(canvasOf(v.image.flat(), v.side));
+    const tier = v.psnr >= 20 ? 'good' : (v.psnr >= 15 ? 'mid' : 'bad');
+    cell.insertAdjacentHTML('beforeend', `<span class="score ${tier}">${v.psnr} dB</span>` +
+        (v.ssim !== null && v.ssim !== undefined ? `<br><span class="muted small">SSIM ${v.ssim}</span>` : ''));
+});
 socket.on('stopped', (d) => {
     if (role === 'sender') {
         $('sender-status').textContent = `Stopped by you after ${d.done.toLocaleString()} copies. Pick new settings or another image and start again.`;
@@ -173,7 +181,7 @@ socket.on('error_msg', (d) => { if (role === 'sender') $('sender-status').textCo
 let S = null;
 const bobTotals = {bits: 0, ones: 0};
 socket.on('session', (s) => {
-    if (role === 'eve') { eveBits = []; return; }
+    if (role === 'eve') { eveSession(s); return; }
     if (role !== 'receiver') return;
     if (S && S.sid === s.sid) return;   // re-sent after a reconnect; keep what we have
     const dim = 1 << s.qubits;
@@ -349,15 +357,47 @@ function renderWire() {
 }
 
 /* ============================ EVE ============================ */
-let eveBits = [], eveOnes = 0, eveCount = 0;
+let eveBits = [], eveOnes = 0, eveCount = 0, ES = null;
+function eveSession(s) {
+    ES = {...s, hist: new Float64Array(1 << s.qubits), copies: 0};
+    $('eve-title').textContent = `INTERCEPTING IMAGE ${s.index} OF ${s.total}`;
+    $('eve-meta').textContent = `${s.side}x${s.side} \u00b7 ${s.qubits} qubits \u00b7 ${s.hops + 1} nodes \u00b7 F = ${s.fidelity} \u00b7 ${s.shots} copies`;
+    $('eve-bar').style.width = '0%';
+    $('eve-guess-cap').textContent = s.task === 'edges'
+        ? 'edge-detection run: Bob applies corrections on his qubits, nothing to rebuild'
+        : 'built from the correction bits alone';
+}
 socket.on('classical_bits', (d) => {
     if (role !== 'eve') return;
-    eveBits = eveBits.concat(d.bits).slice(-4096);
+    for (const m of d.msgs) for (const ch of m) eveBits.push(ch === '1' ? 1 : 0);
+    eveBits = eveBits.slice(-4096);
     eveOnes += d.ones; eveCount += d.count;
     drawGray($('eve-canvas'), Array.from({length: 4096}, (_, i) => (eveBits[i] || 0) * 255), 64);
     $('eve-frac').textContent = (eveOnes / eveCount).toFixed(4);
     $('eve-stats').textContent = `${eveCount.toLocaleString()} bits intercepted so far.`;
+    if (!ES || ES.sid !== d.sid || ES.task === 'edges') return;
+    const n = ES.qubits, h = ES.hops;
+    for (const bits of d.msgs) {   // same frame arithmetic as Bob, but without his detector clicks
+        let xmask = 0;
+        for (let i = 0; i < n; i++) {
+            let x = 0;
+            for (let j = 0; j < h; j++) x ^= bits.charCodeAt(2 * (i * h + j) + 1) - 48;
+            xmask = (xmask << 1) | x;
+        }
+        ES.hist[xmask] += 1; ES.copies += 1;
+    }
+    drawGray($('eve-guess'), sqrtProb(ES.hist), ES.side, true);
+    $('eve-bar').style.width = `${100 * ES.copies / ES.shots}%`;
 });
+socket.on('finished', (f) => {
+    if (role !== 'eve' || !ES || ES.sid !== f.sid || ES.task === 'edges') return;
+    const guess = sqrtProb(ES.hist);
+    socket.emit('eve_result', {sid: ES.sid, guess});
+    const c = canvasOf(guess, ES.side, true);
+    c.title = `image ${ES.index}, ${ES.side}x${ES.side}`;
+    $('eve-history').appendChild(c);
+});
+socket.on('stopped', (d) => { if (role === 'eve' && ES && ES.sid === d.sid) { $('eve-title').textContent = 'STOPPED BY ALICE'; ES = null; } });
 
 /* ============================ landing: boot screen + hero animation ============================ */
 // Note: the landing page loads no gallery image, so Bob's laptop never fetches one.

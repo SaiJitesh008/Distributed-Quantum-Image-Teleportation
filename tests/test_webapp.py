@@ -141,3 +141,33 @@ def test_second_run_is_refused_while_busy_and_stop_needs_alice():
     finally:
         webapp._busy.clear()
         webapp._cancel.clear()
+
+
+def test_eve_gets_bits_only_and_her_guess_is_noise():
+    a, b = _clients()
+    e = webapp.socketio.test_client(webapp.app)
+    e.emit("join", {"role": "eve"})
+    e.get_received()
+    webapp._run({"gallery": "8/phantom", "hops": 2, "fidelity": 1.0, "shots": 2048})
+    events = e.get_received()
+    blob = json.dumps([ev["args"] for ev in events])
+    for word in ("phantom", "norm", "pixels", "amplitude", "copies"):
+        assert word not in blob
+    sess = next(ev["args"][0] for ev in events if ev["name"] == "session")
+    n, h = sess["qubits"], sess["hops"]
+    hist = np.zeros(2**n)
+    for ev in events:
+        if ev["name"] == "classical_bits":
+            for bits in ev["args"][0]["msgs"]:
+                xmask = 0
+                for i in range(n):
+                    x = 0
+                    for j in range(h):
+                        x ^= int(bits[2 * (i * h + j) + 1])
+                    xmask = (xmask << 1) | x
+                hist[xmask] += 1
+    assert hist.sum() == 2048
+    e.emit("eve_result", {"sid": sess["sid"], "guess": np.sqrt(hist / hist.sum()).tolist()})
+    ver = [ev["args"][0] for ev in a.get_received() if ev["name"] == "eve_verification"]
+    # Bob gets > 22 dB on the same run (first test); Eve's guess is no better than noise
+    assert ver and ver[0]["psnr"] < 16 and abs(ver[0]["ssim"]) < 0.2

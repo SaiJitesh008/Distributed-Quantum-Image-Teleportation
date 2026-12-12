@@ -69,6 +69,19 @@ This is the teleportation principle made visible. The "quantum" stream alone giv
 
 Bob's browser then sends what it rebuilt back to Alice (Bob → Alice), and Alice's page scores it against her original.
 
+## Eve's attempt (third device)
+
+Eve's screen now tries to rebuild the image. For every copy she receives the **same correction-bit string Bob gets** (`classical_bits.msgs`), but none of Bob's detector clicks. She applies Bob's frame arithmetic, taking the XOR of each qubit's x-bits over the hops, and treats the resulting pattern as the pixel address. When the image finishes she sends her guess to the server, and Alice's verification table scores it in an **Eve's attempt** column next to Bob's.
+
+Three-browser test (all 16 images, 3 nodes, F = 1; `tests/test_webapp.py::test_eve_gets_bits_only_and_her_guess_is_noise`):
+
+| | Bob (clicks XOR bits) | Eve (bits only) |
+|---|---|---|
+| PSNR | 21.1 to 34.0 dB | 6.5 to 15.6 dB, the same as Bob's clicks-only column |
+| SSIM (8x8 and 16x16) | 0.88 to 0.98 | −0.06 to 0.12 |
+
+Eve's histogram is flat because the correction bits are uniformly random and independent of the image. A flat grey guess scores about 15 dB on low-contrast images such as moon and cat, which is why SSIM is the clearer measure. Eve's browser received no image names, pixels, brightness values or detector clicks.
+
 ## Test 1: two separate browsers over the network address
 
 `experiments/two_browser_test.js` launches **two independent Chromium processes** (separate profiles; laptop 1 is Alice, laptop 2 is Bob). Both connect to the server over its network IP, not localhost, and every byte Bob's browser receives is recorded. The full 16-image gallery was run twice, with perfect links and with link fidelity 0.97 (2 nodes).

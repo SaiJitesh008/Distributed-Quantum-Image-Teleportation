@@ -149,7 +149,7 @@
         <div class="card-h"><h3><em>&#xA7;04</em> VERIFICATION</h3><span class="muted small">Bob sends back what he rebuilt; scored against Alice's original</span></div>
         <div class="table-wrap">
             <table id="verify-table" class="vtable">
-                <thead><tr><th>Image</th><th>Alice's original</th><th>Bob before key<br><span class="small muted">detector clicks only</span></th><th>Bob after key<br><span class="small muted">clicks XOR correction bits</span></th><th>+ noise mitigation<br><span class="small muted">auto, only when F &lt; 1</span></th></tr></thead>
+                <thead><tr><th>Image</th><th>Alice's original</th><th>Bob before key<br><span class="small muted">detector clicks only</span></th><th>Bob after key<br><span class="small muted">clicks XOR correction bits</span></th><th>+ noise mitigation<br><span class="small muted">auto, only when F &lt; 1</span></th><th class="eve-col">Eve's attempt<br><span class="small muted">correction bits only</span></th></tr></thead>
                 <tbody></tbody>
             </table>
         </div>
@@ -193,17 +193,34 @@
 
 <!-- ===================================================== EVE -->
 <section id="view-eve" class="view hidden">
+    <div class="card">
+        <div class="card-h"><h3><em>&#xA7;01</em> <span id="eve-title">WAITING FOR TRAFFIC</span></h3><span class="muted" id="eve-meta"></span></div>
+        <div class="progress eve"><div id="eve-bar"></div></div>
+        <div class="panels">
+            <figure class="panel eve-guess">
+                <canvas id="eve-guess"></canvas>
+                <figcaption><b>Eve's best guess</b><span id="eve-guess-cap">built from the correction bits alone</span></figcaption>
+            </figure>
+            <div class="eve-explain">
+                <h4>HOW EVE ATTACKS</h4>
+                <p>For every copy Eve reads the same correction bits Bob gets. She knows the protocol, so she knows which bits flip which qubit, but she never sees Bob's detector clicks. Her best move is to treat the X-correction pattern of each copy as the pixel address and build a histogram, exactly as Bob does.</p>
+                <p>Bob's image needs <b>clicks XOR bits</b>. The bits on their own are uniformly random, so Eve's histogram is flat noise however many copies she collects. Alice's screen scores Eve's guess against the real image, next to Bob's.</p>
+            </div>
+        </div>
+    </div>
     <div class="grid-2">
         <div class="card">
-            <div class="card-h"><h3><em>&#xA7;01</em> INTERCEPTED BITS</h3><span class="muted small">latest 4,096</span></div>
+            <div class="card-h"><h3><em>&#xA7;02</em> INTERCEPTED BITS</h3><span class="muted small">latest 4,096</span></div>
             <canvas id="eve-canvas" class="eve-canvas"></canvas>
         </div>
         <div class="card">
-            <div class="card-h"><h3><em>&#xA7;02</em> WHAT EVE LEARNS</h3></div>
+            <div class="card-h"><h3><em>&#xA7;03</em> WHAT EVE LEARNS</h3></div>
             <div class="big" id="eve-frac">-</div>
             <p class="muted">fraction of 1s (0.5 = pure coin flips)</p>
             <div id="eve-stats" class="status">No traffic yet.</div>
             <p class="muted small">Teleportation's correction bits are a one-time pad: uniformly random and independent of the image. Without Bob's qubits they are useless.</p>
+            <div class="card-h" style="margin-top:18px"><h3><em>&#x25B8;</em> EVE'S GUESSES</h3></div>
+            <div id="eve-history" class="history"></div>
         </div>
     </div>
 </section>

@@ -195,14 +195,16 @@ def _teleport_one(img: np.ndarray, side: int, label: str, hops: int, shots: int,
     socketio.emit("alice_session", {"sid": sid, "label": label, "side": side, "index": index,
                                     "total": total, "image": img.astype(int).tolist(), "hops": hops,
                                     "fidelity": fidelity, "task": task, "shots": shots,
-                                    "bob_online": "receiver" in _roles.values()}, to="sender")
+                                    "bob_online": "receiver" in _roles.values(),
+                                    "eve_online": "eve" in _roles.values()}, to="sender")
     bob_session = {"sid": sid, "index": index, "total": total, "side": side, "hops": hops,
                    "shots": shots, "qubits": n, "fidelity": fidelity, "flip_q": q, "task": task}
     _live_bob_session.clear()
     _live_bob_session.update(bob_session)
     emit_to_bob("session", bob_session)
     socketio.emit("session", {"sid": sid, "side": side, "hops": hops, "shots": shots, "qubits": n,
-                              "fidelity": fidelity}, to="eve")
+                              "fidelity": fidelity, "task": task, "index": index, "total": total},
+                  to="eve")
     rng = np.random.default_rng()
     done = 0
     while done < shots:
@@ -212,7 +214,7 @@ def _teleport_one(img: np.ndarray, side: int, label: str, hops: int, shots: int,
             emit_to_bob("stopped", stop)
             socketio.emit("stopped", stop, to=["sender", "eve"])
             raise _Stopped
-        copies, eve_bits = [], []
+        copies, eve_msgs = [], []
         for _ in range(min(BATCH, shots - done)):
             seed = int(rng.integers(2**63))
             if task == "edges":
@@ -229,12 +231,15 @@ def _teleport_one(img: np.ndarray, side: int, label: str, hops: int, shots: int,
                     raw = (raw << 1) | net.measure("Bob", qb)
                 bits = "".join(f"{m.bits[0]}{m.bits[1]}" for m in net.classical_log)
                 copies.append([raw, bits])
-            eve_bits.extend(b for m in net.classical_log for b in m.bits)
+            # Eve taps the classical channel: she gets every correction bit of every copy,
+            # exactly the bit string Bob gets, but none of Bob's detector clicks.
+            eve_msgs.append("".join(f"{m.bits[0]}{m.bits[1]}" for m in net.classical_log))
         done += len(copies)
         emit_to_bob("bob_batch", {"sid": sid, "copies": copies, "done": done,
                                   "format": "edges" if task == "edges" else "raw+bits"})
-        socketio.emit("classical_bits", {"bits": eve_bits[:512], "count": len(eve_bits),
-                                         "ones": int(sum(eve_bits))}, to="eve")
+        socketio.emit("classical_bits", {"sid": sid, "msgs": eve_msgs,
+                                         "count": sum(len(m) for m in eve_msgs),
+                                         "ones": sum(m.count("1") for m in eve_msgs)}, to="eve")
         socketio.emit("progress", {"sid": sid, "done": done, "shots": shots}, to="sender")
         socketio.sleep(0)
     ebits = shots * n * hops
@@ -301,6 +306,24 @@ def _safe_run(params, sid):
         _live_bob_session.clear()
         _busy.clear()
         socketio.emit("run_state", {"running": False}, to="sender")
+
+
+@socketio.on("eve_result")
+def on_eve_result(data):
+    """Eve's best guess from the correction bits alone; Alice scores it next to Bob's."""
+    s = _sessions.get(data.get("sid"))
+    if s is None or s["task"] != "reconstruct" or _roles.get(request.sid) != "eve":
+        return
+    side = s["side"]
+    v = np.asarray(data.get("guess") or [], float)
+    if v.size != side * side:
+        return
+    nrm = np.linalg.norm(v)
+    eve_img = np.clip(v / nrm * s["norm"] if nrm > 0 else v, 0, 255).reshape(side, side)
+    socketio.emit("eve_verification", {
+        "sid": data["sid"], "side": side, "image": eve_img.round(1).tolist(),
+        "psnr": round(psnr(s["img"], eve_img), 2),
+        "ssim": round(ssim(s["img"], eve_img), 3) if side >= 8 else None}, to="sender")
 
 
 @socketio.on("bob_result")
