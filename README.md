@@ -3,6 +3,8 @@
 A faithful, node-separated simulation of **teleporting quantum images through an entanglement-swapping repeater chain**. It includes an exact noise model, channel-inversion error mitigation, receiver-side quantum edge detection, hardware-ready Qiskit dynamic circuits, a multi-process network mode and a three-role web demo (Alice, Bob, Eve).
 
 > Research write-up with every result: **[docs/paper.md](docs/paper.md)**
+> Multi-node benchmark (2x2 to 16x16 images over 2 to 6 node processes): **[docs/network_benchmark.md](docs/network_benchmark.md)**
+> Running the nodes on separate real devices: **[docs/multi_device.md](docs/multi_device.md)**
 
 | Bob reconstructs from 8,192 teleported copies (2 hops, F = 0.97) | Bob runs quantum edge detection on the teleported state | Eve sees only uniformly random bits |
 |---|---|---|
@@ -50,6 +52,9 @@ python app.py                         # choose ALICE / BOB / EVE in each tab
 
 # real multi-process network: Alice, repeaters and Bob are separate OS processes over TCP
 python -m qimtel.distributed demo --image diamond_16x16.png --side 8 --hops 3 --shots 300
+
+# 40-run benchmark: 2x2..16x16 images over 2..6 node processes
+python experiments/network_benchmark.py
 
 # tests and all paper experiments
 python -m pytest -q

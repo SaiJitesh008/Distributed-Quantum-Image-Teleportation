@@ -51,6 +51,10 @@ class _Handler(socketserver.StreamRequestHandler):
         node = None
         for raw in self.rfile:
             req = json.loads(raw)
+            if node is not None:
+                t = srv.traffic.setdefault(node, {"rpc_calls": 0, "bytes_in": 0, "bytes_out": 0})
+                t["rpc_calls"] += 1
+                t["bytes_in"] += len(raw)
             try:
                 if req["op"] == "hello":
                     node = req["node"]
@@ -63,7 +67,10 @@ class _Handler(socketserver.StreamRequestHandler):
                     resp = {"ok": True, "result": srv.dispatch(node, req)}
             except (OwnershipError, ValueError, KeyError, PermissionError, queue.Empty) as exc:
                 resp = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
-            self.wfile.write((json.dumps(resp) + "\n").encode())
+            out = (json.dumps(resp) + "\n").encode()
+            if node is not None and node in srv.traffic:
+                srv.traffic[node]["bytes_out"] += len(out)
+            self.wfile.write(out)
             self.wfile.flush()
 
 
@@ -71,8 +78,10 @@ class QuantumBackendServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, port: int, hops: int, noise: NoiseModel, seed: int | None = None):
-        super().__init__(("127.0.0.1", port), _Handler)
+    def __init__(self, port: int, hops: int, noise: NoiseModel, seed: int | None = None,
+                 bind: str = "127.0.0.1"):
+        super().__init__((bind, port), _Handler)
+        self.traffic: dict[str, dict[str, int]] = {}
         self.net = QuantumNetwork(path=path_for(hops), noise=noise, seed=seed)
         self.lock = threading.Lock()
         self.mail: dict[str, queue.Queue] = {n: queue.Queue() for n in self.net.path}
@@ -95,7 +104,12 @@ class QuantumBackendServer(socketserver.ThreadingTCPServer):
                 net.gate(node, req["gate"], req["q"])
                 return None
             if op == "bsm":
-                return list(net.bell_measure(node, req["a"], req["b"]))
+                out = list(net.bell_measure(node, req["a"], req["b"]))
+                if node == net.path[0]:
+                    net.resources.bsm += 1
+                else:
+                    net.resources.swaps += 1
+                return out
             if op == "measure":
                 return net.measure(node, req["q"])
             if op == "send":
@@ -103,6 +117,10 @@ class QuantumBackendServer(socketserver.ThreadingTCPServer):
                 self.mail[req["to"]].put({"src": node, "kind": req["kind"], "bits": list(bits),
                                           "data": req.get("data")})
                 return None
+            if op == "stats":
+                return {"resources": net.resources.as_dict(),
+                        "classical_messages": len(net.classical_log),
+                        "traffic": self.traffic}
             if op == "eve_log":
                 return [[m.src, m.dst, m.kind, list(m.bits)] for m in net.classical_log]
         raise ValueError(f"unknown op {op}")
@@ -111,11 +129,11 @@ class QuantumBackendServer(socketserver.ThreadingTCPServer):
 # ================================================================== client ===
 
 class NodeClient:
-    def __init__(self, node: str, port: int):
+    def __init__(self, node: str, port: int, host: str = "127.0.0.1"):
         self.node = node
         for _ in range(100):
             try:
-                self.sock = socket.create_connection(("127.0.0.1", port))
+                self.sock = socket.create_connection((host, port))
                 break
             except OSError:
                 time.sleep(0.1)
@@ -157,8 +175,8 @@ def load_image(path: str | None, side: int) -> np.ndarray:
 
 
 def run_node(node: str, port: int, shots: int, side: int, image: str | None = None,
-             out: str | None = None) -> dict | None:
-    c = NodeClient(node, port)
+             out: str | None = None, host: str = "127.0.0.1") -> dict | None:
+    c = NodeClient(node, port, host)
     path = c.path
     i = path.index(node)
     n = 2 * int(np.log2(side))
@@ -186,6 +204,8 @@ def run_node(node: str, port: int, shots: int, side: int, image: str | None = No
     # ----------------------------------------------------------------- Bob
     info = c.recv("side_info", stash)["data"]
     counts = np.zeros(2**n)
+    snapshots: dict[int, list] = {}
+    t0 = time.perf_counter()
     for _ in range(shots):
         mine = []
         for _ in range(n):
@@ -205,16 +225,54 @@ def run_node(node: str, port: int, shots: int, side: int, image: str | None = No
         for q in mine:
             idx = (idx << 1) | c.call("measure", q=q)
         counts[idx] += 1
+        done = int(counts.sum())
+        if done & (done - 1) == 0 and done >= 16:  # snapshot at powers of two
+            snapshots[done] = counts.tolist()
         c.call("send", to=path[0], kind="ack")
     from .encodings import decode_qpie
 
+    elapsed = time.perf_counter() - t0
     img = decode_qpie(counts / shots, side, {"norm": info["norm"]})
     eve = c.call("eve_log")
-    result = {"image": img.tolist(), "shots": shots, "eve_messages": len(eve),
-              "eve_sample": eve[:8]}
+    stats = c.call("stats")
+    eve_bits = [b for m in eve if m[2] in ("swap", "teleport") for b in m[3]]
+    result = {"image": img.tolist(), "counts": counts.tolist(), "shots": shots,
+              "norm": info["norm"], "seconds": elapsed, "snapshots": snapshots, "eve_messages": len(eve),
+              "eve_bits": len(eve_bits), "eve_fraction_ones": float(np.mean(eve_bits)) if eve_bits else None,
+              "eve_sample": eve[:8], "stats": stats}
     if out:
         Path(out).write_text(json.dumps(result))
     return result
+
+
+# ================================================================ helper ===
+
+def run_network(side: int, hops: int, shots: int, fidelity: float = 1.0, image: str | None = None,
+                port: int = 7000, seed: int = 7, out: str | None = None) -> dict:
+    """Start a backend server thread and one OS process per node; return Bob's result."""
+    import tempfile
+
+    out = out or tempfile.mktemp(suffix=".json")
+    srv = QuantumBackendServer(port, hops, NoiseModel(link_fidelity=fidelity), seed=seed)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    procs = []
+    t0 = time.perf_counter()
+    for node in reversed(path_for(hops)):
+        cmd = [sys.executable, "-m", "qimtel.distributed", "node", node, "--port", str(port),
+               "--shots", str(shots), "--side", str(side), "--out", out]
+        if image:
+            cmd += ["--image", image]
+        procs.append(subprocess.Popen(cmd, cwd=str(Path(__file__).resolve().parents[1])))
+    codes = [p.wait() for p in procs]
+    wall = time.perf_counter() - t0
+    srv.shutdown()
+    srv.server_close()
+    if any(codes):
+        raise RuntimeError(f"node processes failed: {codes}")
+    res = json.loads(Path(out).read_text())
+    res["wall_seconds"] = wall
+    res["node_processes"] = len(procs)
+    return res
 
 
 # ==================================================================== CLI ===
@@ -231,32 +289,23 @@ def main(argv=None):
         p.add_argument("--side", type=int, default=8)
         p.add_argument("--image", default=None)
         p.add_argument("--out", default="distributed_result.json")
+        p.add_argument("--bind", default="127.0.0.1", help="server: interface to listen on (0.0.0.0 for LAN)")
+        p.add_argument("--server", default="127.0.0.1", help="node: address of the backend server")
         if name == "node":
             p.add_argument("name")
     a = ap.parse_args(argv)
     if a.cmd == "server":
-        srv = QuantumBackendServer(a.port, a.hops, NoiseModel(link_fidelity=a.fidelity))
-        print(f"quantum backend for path {srv.net.path} on port {a.port}")
+        srv = QuantumBackendServer(a.port, a.hops, NoiseModel(link_fidelity=a.fidelity), bind=a.bind)
+        print(f"quantum backend for path {srv.net.path} on {a.bind}:{a.port}")
         srv.serve_forever()
     elif a.cmd == "node":
-        run_node(a.name, a.port, a.shots, a.side, a.image, a.out)
+        run_node(a.name, a.port, a.shots, a.side, a.image, a.out, host=a.server)
     else:  # demo: one server thread + one OS process per node
-        srv = QuantumBackendServer(a.port, a.hops, NoiseModel(link_fidelity=a.fidelity), seed=7)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        procs = []
-        for node in reversed(path_for(a.hops)):
-            cmd = [sys.executable, "-m", "qimtel.distributed", "node", node, "--port", str(a.port),
-                   "--shots", str(a.shots), "--side", str(a.side), "--out", a.out]
-            if a.image:
-                cmd += ["--image", a.image]
-            procs.append(subprocess.Popen(cmd))
-        codes = [p.wait() for p in procs]
-        srv.shutdown()
-        res = json.loads(Path(a.out).read_text())
+        res = run_network(a.side, a.hops, a.shots, a.fidelity, a.image, a.port, out=a.out)
         ref = load_image(a.image, a.side)
         from .readout import psnr
 
-        print(f"node exit codes {codes}; Bob reconstructed {a.side}x{a.side} image from "
+        print(f"{res['node_processes']} node processes; Bob reconstructed {a.side}x{a.side} image from "
               f"{res['shots']} teleported copies; PSNR = {psnr(ref, np.array(res['image'])):.2f} dB; "
               f"eavesdropper saw {res['eve_messages']} classical messages")
 
