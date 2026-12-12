@@ -28,7 +28,7 @@ def test_resource_accounting_and_peak_width():
     assert r.ebits == 8 * 3
     assert r.swaps == 8 * 2
     assert r.classical_bits == 2 * (8 * 2 + 8)
-    assert r.peak_live_qubits == 8 + 2 * 3  # qubit recycling: n + 2h, not 3n
+    assert r.peak_live_qubits == 8 + min(2 * 3, 4)  # recycling + eager swapping: n + min(2h, 4), not 3n
 
 
 def test_entangled_register_with_reference_survives():

@@ -106,6 +106,45 @@ def invert_bitflip(prob: np.ndarray, q: float | np.ndarray) -> np.ndarray:
     return project_simplex(t.reshape(-1))
 
 
+def inversion_noise_ratio(n: int, q: float, shots: int) -> float:
+    """Predicted noise-to-signal ratio of the exact inverse.
+
+    Inverting n bit-flip channels multiplies statistical noise by A = (1 - 2q)^-n. A bin of a
+    2^n-outcome histogram has signal ~2^-n and shot noise ~sqrt(2^-n / shots), so the inverse's
+    per-bin noise-to-signal ratio is about A * sqrt(2^n / shots). Uses only n, q and shots.
+    """
+    return float((1 - 2 * q) ** (-n) * np.sqrt(2**n / shots))
+
+
+def ibu_bitflip(counts: np.ndarray, q: float, max_iter: int = 300) -> tuple[np.ndarray, int]:
+    """Iterative Bayesian unfolding (Richardson-Lucy) of n bit-flip channels, stopped by the
+    discrepancy principle: stop once the model explains the counts to within chi^2 <= 2^n.
+    Always stays on the simplex and never amplifies noise without bound."""
+    c = np.asarray(counts, dtype=float)
+    N = c.sum()
+    t = c / N
+    p = np.full_like(t, 1.0 / t.size)
+    it = 0
+    for it in range(max_iter):
+        mp = apply_bitflip(p, q)
+        if np.sum((c - N * mp) ** 2 / np.maximum(N * mp, 1e-12)) <= t.size:
+            break
+        p = p * apply_bitflip(np.divide(t, mp, out=np.zeros_like(t), where=mp > 0), q)
+        p /= p.sum()
+    return p, it
+
+
+def mitigate_bitflip(counts: np.ndarray, q: float) -> tuple[np.ndarray, str]:
+    """Noise-adaptive mitigation: exact inverse when its predicted noise is small
+    (ratio <= 0.5), otherwise discrepancy-stopped IBU. Returns (probabilities, method)."""
+    c = np.asarray(counts, dtype=float)
+    n = int(np.log2(c.size))
+    if inversion_noise_ratio(n, q, int(c.sum())) <= 0.5:
+        return invert_bitflip(c / c.sum(), q), "exact inverse"
+    p, it = ibu_bitflip(c, q)
+    return p, f"IBU ({it} iterations)"
+
+
 def project_simplex(v: np.ndarray) -> np.ndarray:
     """Euclidean projection onto the probability simplex (Duchi et al. 2008)."""
     u = np.sort(v)[::-1]

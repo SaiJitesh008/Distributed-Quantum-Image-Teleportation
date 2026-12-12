@@ -5,6 +5,7 @@ A faithful, node-separated simulation of **teleporting quantum images through an
 > Research write-up with every result: **[docs/paper.md](docs/paper.md)**
 > Multi-node benchmark (2x2 to 16x16 images over 2 to 6 node processes): **[docs/network_benchmark.md](docs/network_benchmark.md)**
 > Running the nodes on separate real devices: **[docs/multi_device.md](docs/multi_device.md)**
+> **Real run on two physical laptops** (results, the low-fidelity failure and its fix): **[docs/real_two_laptop_run.md](docs/real_two_laptop_run.md)**
 > Two-laptop web demo with 16 real test images, and the audit that no image data reaches Bob: **[docs/two_laptop_demo.md](docs/two_laptop_demo.md)**
 
 ![QIMTEL landing page](docs/img/landing.png)
@@ -46,7 +47,7 @@ The original circuit did correctly teleport the image qubits, but an audit found
 | Double EPR pairs and entanglement swapping | `create_swapped_bridge()` was never called | Swapping runs over an h-hop chain (`qimtel/network.py`) |
 | Distributed sender and receiver | The server sent Bob's full state vector over a WebSocket, which is not physically possible | Only classical bits cross between nodes; Bob measures |
 | "Blind receiver" security | The scrambled image is the image with pixel indices XOR-permuted. We recover it with no key (`qimtel/security.py`) | The classical channel is a verified one-time pad (uniform, image-independent bits) |
-| 24 qubits needed for 16×16 | Measured qubits can be discarded | n + 2h live qubits (16 KiB instead of 256 MiB of state) |
+| 24 qubits needed for 16×16 | Measured qubits can be discarded | n + min(2h, 4) live qubits (recycling plus eager swapping) |
 
 The v0 code is kept in [`legacy/`](legacy/) for reference.
 

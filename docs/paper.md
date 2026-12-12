@@ -8,7 +8,7 @@ Quantum image representations such as QPIE, FRQI and NEQR store a 2^k-pixel imag
 
 1. A proof that, for Clifford teleportation with Pauli noise, the end-to-end map on an n-qubit image is a product of n identical single-qubit Pauli channels. With Werner links this channel is depolarising with parameter w^h. We use this to give a closed form for image fidelity.
 2. A consequence for read-out. The receiver's computational-basis statistics are the ideal ones passed through n binary symmetric channels, which a Walsh–Hadamard-diagonal inverse undoes exactly. This **channel-inversion mitigation** lifts QPIE read-out from a noise floor of about 20 dB to 33 dB (1 hop, F = 0.97).
-3. A qubit-recycling schedule. It needs n + 2h live qubits instead of the 3n of the monolithic circuit. A 16×16 image drops from 256 MiB to 16 KiB of state, and 64×64 images become feasible.
+3. A qubit-recycling schedule with eager swapping. It needs n + min(2h, 4) live qubits instead of the 3n of the monolithic circuit. A 16×16 image drops from 256 MiB to at most 64 KiB of state, and 64×64 images become feasible.
 4. An end-to-end resource analysis, with a negative result. Reading a teleported image out always costs more EPR pairs than the image has classical bits. NEQR, despite using twice the qubits, reaches exact read-out with about 8× fewer copies than QPIE needs for 30 dB. We then show where teleportation does pay. The receiver runs quantum edge detection (QHED) on the teleported state and never reconstructs the image.
 5. A security audit of the common "blind receiver" demo pattern. Sending the uncorrected receiver state vector leaks the image, which we recover without the key. In the faithful model the classical channel is a one-time pad: the bits are uniform and independent of the image.
 
@@ -43,7 +43,7 @@ That last result is a *continuous-variable/spatial-mode* optical teleporter. Our
 3. Alice makes a BSM on (q, her half) and sends (z, x) to Bob.
 4. Bob applies X^(Σx) Z^(Σz) to his half.
 
-The register is teleported qubit by qubit. Every measured qubit is projected out of the state, so the simulator never holds more than **n + 2h** qubits (`tests/test_protocol.py::test_resource_accounting_and_peak_width`).
+The register is teleported qubit by qubit. Every measured qubit is projected out of the state, and each repeater swaps as soon as its next link exists, so the simulator never holds more than **n + min(2h, 4)** qubits (`tests/test_protocol.py::test_resource_accounting_and_peak_width`).
 
 **Read-out.** Each shot is a fresh copy: Alice re-prepares the image, it is teleported, and Bob measures all n qubits once. The estimators are:
 - QPIE: ĝ_p = ‖g‖ √(P̂(p)).

@@ -59,7 +59,7 @@ Correction adds 3 to 8 dB for 4x4 and 8x8. At 16x16 with only 4,096 copies the g
 | 16x16 | 2 | 32,768 | 0 | 65,536 | 2,048 | 10 | 6.9 |
 | 16x16 | 6 | 163,840 | 131,072 | 327,680 | 2,048 | 18 | 39.6 |
 
-- **EPR pairs grow linearly:** copies × qubits × hops. Repeaters add swaps but no extra memory per node; peak live qubits stay at n + 2h.
+- **EPR pairs grow linearly:** copies × qubits × hops. Repeaters add swaps but no extra memory per node; peak live qubits stay at n + min(2h, 4).
 - **Latency per copy grows linearly with path length.** Each hop adds one round of messages per qubit (about 6.5 ms per hop at 16x16 on this machine). The 6-node 16x16 run took 2.7 minutes for 4,096 copies when run on its own.
 - **As in the paper:** reading a teleported image out always uses far more resources than sending its pixels classically. The benchmark shows that teleportation over a repeater chain *works*, not that it is cheaper.
 

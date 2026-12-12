@@ -257,3 +257,10 @@ select {
 }
 .ticker i { font-style: normal; font-family: var(--mono); font-size: 13px; margin-left: 14px; }
 .score.mid { color: var(--bg); background: var(--bob); }
+.more-urls summary { cursor: pointer; font: 11px var(--mono); color: var(--muted); margin-top: 6px; }
+.more-urls .url { border-color: var(--line-2); background: transparent; margin-top: 8px; }
+.more-urls .url span { color: var(--muted); font-size: 13px; }
+.edge-row { display: flex; gap: 28px; flex-wrap: wrap; }
+.edge-row > div { display: grid; grid-template-columns: 72px 72px; gap: 6px 8px; align-items: start; }
+.edge-row > div canvas { margin: 0; }
+.edge-row > div span { grid-column: 1 / -1; }

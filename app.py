@@ -33,7 +33,7 @@ from qimtel.analytics import analytic_channel, flip_probability
 from qimtel.encodings import encode_qpie
 from qimtel.network import run_image_teleportation
 from qimtel.noise import NoiseModel
-from qimtel.qhed import qhed_shot_on_network
+from qimtel.qhed import classical_gradient, qhed_shot_on_network
 from qimtel.readout import psnr, ssim
 
 ROOT = Path(__file__).resolve().parent
@@ -112,6 +112,7 @@ def wire_audit():
 
 # ------------------------------------------------------------------ sockets --
 _roles: dict[str, str] = {}  # socket id -> role
+_live_bob_session: dict = {}  # the session message of the image being teleported right now
 
 
 def _broadcast_presence() -> None:
@@ -128,6 +129,10 @@ def on_join(data):
         _roles[request.sid] = role
         emit("joined", {"role": role})
         _broadcast_presence()
+        if role == "receiver" and _live_bob_session:
+            # Bob (re)joined mid-image, e.g. after his laptop slept: give him the current
+            # session so he can rebuild from the copies that are still to come.
+            emit_to_bob("session", dict(_live_bob_session))
 
 
 @socketio.on("disconnect")
@@ -179,9 +184,14 @@ def _teleport_one(img: np.ndarray, side: int, label: str, hops: int, shots: int,
     _sessions[sid] = {"img": img, "norm": enc.side_info["norm"], "label": label, "side": side,
                       "hops": hops, "fidelity": fidelity, "shots": shots, "task": task}
     socketio.emit("alice_session", {"sid": sid, "label": label, "side": side, "index": index,
-                                    "total": total, "image": img.astype(int).tolist()}, to="sender")
-    emit_to_bob("session", {"sid": sid, "index": index, "total": total, "side": side, "hops": hops,
-                            "shots": shots, "qubits": n, "fidelity": fidelity, "flip_q": q, "task": task})
+                                    "total": total, "image": img.astype(int).tolist(), "hops": hops,
+                                    "fidelity": fidelity, "task": task, "shots": shots,
+                                    "bob_online": "receiver" in _roles.values()}, to="sender")
+    bob_session = {"sid": sid, "index": index, "total": total, "side": side, "hops": hops,
+                   "shots": shots, "qubits": n, "fidelity": fidelity, "flip_q": q, "task": task}
+    _live_bob_session.clear()
+    _live_bob_session.update(bob_session)
+    emit_to_bob("session", bob_session)
     socketio.emit("session", {"sid": sid, "side": side, "hops": hops, "shots": shots, "qubits": n,
                               "fidelity": fidelity}, to="eve")
     rng = np.random.default_rng()
@@ -215,6 +225,7 @@ def _teleport_one(img: np.ndarray, side: int, label: str, hops: int, shots: int,
     ebits = shots * n * hops
     fin = {"sid": sid, "shots": shots, "ebits": ebits, "classical_bits": 2 * ebits,
            "classical_pixel_bits": side * side * 8}
+    _live_bob_session.clear()
     emit_to_bob("finished", fin)
     socketio.emit("finished", fin, to=["sender", "eve"])
 
@@ -260,10 +271,24 @@ def _safe_run(params, sid):
 def on_bob_result(data):
     """Bob reports his reconstruction (sqrt-probabilities, any scale); Alice checks it."""
     s = _sessions.get(data.get("sid"))
-    if s is None or s["task"] != "reconstruct":
+    if s is None:
         return
     side = s["side"]
-    out = {"sid": data["sid"], "label": s["label"], "side": side}
+    out = {"sid": data["sid"], "label": s["label"], "side": side, "task": s["task"]}
+    if s["task"] == "edges":
+        # Bob reports P(ancilla=1, pixel j) per direction; |c_j - c_(j-s)| = 2 sqrt(P) * norm.
+        # Alice compares with the classical gradient of her original (Pearson correlation).
+        for key, shift in (("edges_h", 1), ("edges_v", side)):
+            v = np.asarray(data.get(key) or [], float)
+            if v.size != side * side:
+                return
+            est = 2 * np.sqrt(np.clip(v, 0, None)) * s["norm"]
+            ref = classical_gradient(s["img"], shift).reshape(-1)
+            corr = float(np.corrcoef(est, ref)[0, 1]) if est.std() > 0 and ref.std() > 0 else 0.0
+            out[key] = {"image": est.reshape(side, side).round(1).tolist(), "corr": round(corr, 3),
+                        "reference": ref.reshape(side, side).round(1).tolist()}
+        socketio.emit("verification", out, to="sender")
+        return
     for key in ("raw", "mitigated", "no_correction"):
         v = data.get(key)
         if v is None:

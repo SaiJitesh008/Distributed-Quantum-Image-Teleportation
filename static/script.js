@@ -55,7 +55,11 @@ async function initAlice() {
     $('fidelity').oninput = () => { $('fid-out').textContent = (+$('fidelity').value).toFixed(2); };
     const info = await (await fetch('/api/info')).json();
     const urls = (info.addresses.length ? info.addresses : [location.hostname]).map((ip) => `http://${ip}:${info.port}`);
-    $('urls').innerHTML = urls.map((u) => `<div class="url"><span>${u}</span><button class="btn" onclick="navigator.clipboard && navigator.clipboard.writeText('${u}')">Copy</button></div>`).join('');
+    const urlRow = (u) => `<div class="url"><span>${u}</span><button class="btn" onclick="navigator.clipboard && navigator.clipboard.writeText('${u}')">Copy</button></div>`;
+    // The first address is the adapter that carries the default route (the Wi-Fi/Ethernet one).
+    // Others are usually virtual adapters (WSL, Hyper-V, VirtualBox, Docker) that Bob cannot reach.
+    $('urls').innerHTML = urlRow(urls[0]) + (urls.length > 1
+        ? `<details class="more-urls"><summary>Other network adapters (${urls.length - 1}), only if the address above fails</summary>${urls.slice(1).map(urlRow).join('')}</details>` : '');
     const items = await (await fetch('/api/gallery')).json();
     const g = $('gallery');
     for (const side of [16, 8, 4, 2]) {
@@ -87,12 +91,17 @@ $('file-input').addEventListener('change', (e) => {
 socket.on('alice_session', (s) => {
     if (role !== 'sender') return;
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td><b>${s.label.split('/').pop()}</b><br><span class="muted small">${s.side}x${s.side}</span></td><td></td><td class="muted">waiting</td><td class="muted">waiting</td><td class="muted">-</td>`;
+    const edges = s.task === 'edges';
+    const meta = `${s.side}x${s.side} &middot; ${s.hops + 1} nodes &middot; F ${(+s.fidelity).toFixed(2)}<br>${edges ? 'edge detection' : 'rebuild'} &middot; ${s.shots.toLocaleString()} copies`;
+    tr.innerHTML = `<td><b>${s.label.split('/').pop()}</b><br><span class="muted small">${meta}</span></td><td></td>` +
+        (edges ? `<td colspan="3" class="muted">waiting for Bob's edge maps</td>`
+               : `<td class="muted">waiting</td><td class="muted">waiting</td><td class="muted">-</td>`);
     tr.children[1].appendChild(canvasOf(s.image.flat(), s.side));
     $('verify-table').querySelector('tbody').prepend(tr);
     aliceRows[s.sid] = tr;
     $('netpath').classList.add('running');
-    $('sender-status').textContent = `Teleporting ${s.label.split('/').pop()} (${s.index} of ${s.total})...`;
+    $('sender-status').textContent = `Teleporting ${s.label.split('/').pop()} (${s.index} of ${s.total})...` +
+        (s.bob_online ? '' : ' Warning: Bob is not connected, so this image will have no result.');
 });
 socket.on('progress', (d) => {
     if (role !== 'sender') return;
@@ -101,6 +110,20 @@ socket.on('progress', (d) => {
 });
 socket.on('verification', (v) => {
     const tr = aliceRows[v.sid]; if (!tr) return;
+    if (v.task === 'edges') {
+        const cell = tr.children[2]; cell.innerHTML = ''; cell.classList.remove('muted');
+        const wrap = document.createElement('div'); wrap.className = 'edge-row';
+        for (const [k, name] of [['edges_h', 'horizontal'], ['edges_v', 'vertical']]) {
+            const fig = document.createElement('div');
+            fig.appendChild(canvasOf(v[k].image.flat(), v.side, true));
+            fig.appendChild(canvasOf(v[k].reference.flat(), v.side, true));
+            const tier = v[k].corr >= 0.8 ? 'good' : (v[k].corr >= 0.5 ? 'mid' : 'bad');
+            fig.insertAdjacentHTML('beforeend', `<span class="muted small">${name}: Bob vs exact</span><br><span class="score ${tier}">r = ${v[k].corr}</span>`);
+            wrap.appendChild(fig);
+        }
+        cell.appendChild(wrap);
+        return;
+    }
     ['no_correction', 'raw', 'mitigated'].forEach((k, j) => {
         const cell = tr.children[2 + j]; cell.innerHTML = ''; cell.classList.remove('muted');
         if (!v[k]) { cell.textContent = '-'; cell.classList.add('muted'); return; }
@@ -118,6 +141,7 @@ const bobTotals = {bits: 0, ones: 0};
 socket.on('session', (s) => {
     if (role === 'eve') { eveBits = []; return; }
     if (role !== 'receiver') return;
+    if (S && S.sid === s.sid) return;   // re-sent after a reconnect; keep what we have
     const dim = 1 << s.qubits;
     S = {...s, raw: new Float64Array(dim), corr: new Float64Array(dim), total: 0,
          hits: [new Float64Array(dim), new Float64Array(dim)], used: [0, 0]};
@@ -155,7 +179,11 @@ socket.on('bob_batch', (d) => {
         }
         drawGray($('c-raw'), sqrtProb(S.raw), S.side, true);
         drawGray($('c-corr'), sqrtProb(S.corr), S.side, true);
-        if (S.flip_q > 0) drawGray($('c-mit'), mitigate(S.corr, S.flip_q).map(Math.sqrt), S.side, true);
+        if (S.flip_q > 0) {
+            const m = mitigateInfo(S.corr, S.flip_q);
+            drawGray($('c-mit'), m.p.map(Math.sqrt), S.side, true);
+            $('mit-cap').textContent = `bit-flip q = ${S.flip_q.toFixed(3)} (known from F and hops) \u00b7 ${m.method}`;
+        }
     }
     S.total = d.done;
     $('bob-bar').style.width = `${100 * d.done / S.shots}%`;
@@ -182,6 +210,9 @@ socket.on('finished', (f) => {
     let vals;
     if (S.task === 'edges') {
         vals = Array.from(S.hits[0], (v, i) => Math.sqrt(v) + Math.sqrt(S.hits[1][i]));
+        // Bob -> Alice: P(ancilla = 1, pixel j) for each direction
+        socket.emit('bob_result', {sid: S.sid, edges_h: Array.from(S.hits[0], (h) => h / Math.max(S.used[0], 1)),
+                                   edges_v: Array.from(S.hits[1], (h) => h / Math.max(S.used[1], 1))});
     } else {
         vals = sqrtProb(S.corr);
         // Bob -> Alice: report what he rebuilt so Alice can verify it
@@ -196,20 +227,23 @@ function sqrtProb(counts) {
     const t = counts.reduce((a, b) => a + b, 0) || 1;
     return Array.from(counts, (c) => Math.sqrt(c / t));
 }
-// exact inverse of n independent bit-flip channels, then projection onto the simplex
-function mitigate(counts, q) {
-    const t = counts.reduce((a, b) => a + b, 0) || 1;
-    const p = Array.from(counts, (c) => c / t);
+// ---- noise mitigation (same rule as qimtel.analytics.mitigate_bitflip) ----
+// n independent bit-flip channels BSC(q), applied (or inverted when inv=true) axis by axis
+function flipAxes(p, q, inv) {
+    p = p.slice();
     const n = Math.log2(p.length);
     for (let k = 0; k < n; k++) {
         const m = 1 << k;
         for (let i = 0; i < p.length; i++) {
             if (i & m) continue;
             const a = p[i], b = p[i | m];
-            p[i] = ((1 - q) * a - q * b) / (1 - 2 * q);
-            p[i | m] = ((1 - q) * b - q * a) / (1 - 2 * q);
+            if (inv) { p[i] = ((1 - q) * a - q * b) / (1 - 2 * q); p[i | m] = ((1 - q) * b - q * a) / (1 - 2 * q); }
+            else { p[i] = (1 - q) * a + q * b; p[i | m] = q * a + (1 - q) * b; }
         }
     }
+    return p;
+}
+function projectSimplex(p) {
     const u = [...p].sort((x, y) => y - x);
     let css = 0, theta = 0;
     for (let j = 0; j < u.length; j++) {
@@ -219,6 +253,29 @@ function mitigate(counts, q) {
     }
     return p.map((v) => Math.max(v - theta, 0));
 }
+// Exact inverse when its predicted noise-to-signal ratio (1-2q)^-n * sqrt(2^n/N) is <= 0.5;
+// otherwise iterative Bayesian unfolding stopped by the discrepancy principle (chi^2 <= 2^n).
+// The exact inverse alone fails at low fidelity: at F=0.9 over 6 nodes it amplifies noise 310x.
+function mitigateInfo(counts, q) {
+    const N = counts.reduce((a, b) => a + b, 0) || 1;
+    const t = Array.from(counts, (c) => c / N);
+    const n = Math.log2(t.length);
+    const ratio = Math.pow(1 - 2 * q, -n) * Math.sqrt(t.length / N);
+    if (ratio <= 0.5) return {p: projectSimplex(flipAxes(t, q, true)), method: 'exact inverse'};
+    let p = t.map(() => 1 / t.length), it = 0;
+    for (; it < 300; it++) {
+        const mp = flipAxes(p, q, false);
+        let chi = 0;
+        for (let i = 0; i < t.length; i++) chi += (counts[i] - N * mp[i]) ** 2 / Math.max(N * mp[i], 1e-12);
+        if (chi <= t.length) break;
+        const back = flipAxes(t.map((v, i) => (mp[i] > 0 ? v / mp[i] : 0)), q, false);
+        p = p.map((v, i) => v * back[i]);
+        const s = p.reduce((a, b) => a + b, 0);
+        p = p.map((v) => v / s);
+    }
+    return {p, method: `IBU, ${it} iterations`};
+}
+function mitigate(counts, q) { return mitigateInfo(counts, q).p; }
 
 /* --------------- wire inspector: audits every event this laptop receives --------------- */
 const wire = {};

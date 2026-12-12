@@ -177,18 +177,21 @@ def establish_end_to_end_pair(net: QuantumNetwork) -> tuple[str, str, int, int]:
     perfect |Phi+> partner by X^x Z^z, which Bob learns *only* from the
     classical messages the repeaters send him.
     """
-    alice, bob = net.path[0], net.path[-1]
-    halves = [net.distribute_epr(net.path[i], net.path[i + 1]) for i in range(net.hops)]
+    bob = net.path[-1]
+    # Swap as soon as each new link exists (left to right). The physics is identical to
+    # creating every link first, but at most two links are alive at a time, so the
+    # simulator holds n + min(2h, 4) qubits instead of n + 2h.
+    a_half, right = net.distribute_epr(net.path[0], net.path[1])
     x_frame = z_frame = 0
-    for i, repeater in enumerate(net.path[1:-1]):
-        left_half = halves[i][1]
-        right_half = halves[i + 1][0]
+    for i, repeater in enumerate(net.path[1:-1], start=1):
+        left_half = right
+        right_half, right = net.distribute_epr(repeater, net.path[i + 1])
         z_bit, x_bit = net.bell_measure(repeater, left_half, right_half)
         net.resources.swaps += 1
         zb, xb = net.send_classical(repeater, bob, "swap", (z_bit, x_bit))
         x_frame ^= xb
         z_frame ^= zb
-    return halves[0][0], halves[-1][1], x_frame, z_frame
+    return a_half, right, x_frame, z_frame
 
 
 def teleport_qubit(net: QuantumNetwork, q: str, frames: list | None = None) -> str:

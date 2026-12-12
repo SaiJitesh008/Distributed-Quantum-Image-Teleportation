@@ -76,3 +76,37 @@ def test_verification_loop_reaches_alice():
     b.emit("bob_result", {"sid": sess["sid"], "raw": np.sqrt(corr_c / corr_c.sum()).tolist()})
     ver = [e for e in a.get_received() if e["name"] == "verification"]
     assert ver and ver[0]["args"][0]["raw"]["psnr"] > 20
+
+
+def test_edge_detection_result_reaches_alice():
+    """QHED runs used to stay on 'waiting' at Alice: Bob now reports his edge maps."""
+    a, b = _clients()
+    webapp._run({"gallery": "8/phantom", "hops": 1, "fidelity": 1.0, "shots": 4096, "task": "edges"})
+    events = b.get_received()
+    assert {e["name"] for e in events} <= ALLOWED
+    sess = next(e["args"][0] for e in events if e["name"] == "session")
+    hits, used = [np.zeros(64), np.zeros(64)], [0, 0]
+    for e in events:
+        if e["name"] == "bob_batch":
+            for d, anc, pos in e["args"][0]["copies"]:
+                used[d] += 1
+                hits[d][pos] += anc
+    b.emit("bob_result", {"sid": sess["sid"], "edges_h": (hits[0] / used[0]).tolist(),
+                          "edges_v": (hits[1] / used[1]).tolist()})
+    ver = [e["args"][0] for e in a.get_received() if e["name"] == "verification"]
+    assert ver and ver[0]["task"] == "edges"
+    assert ver[0]["edges_h"]["corr"] > 0.8 and ver[0]["edges_v"]["corr"] > 0.8
+
+
+def test_bob_rejoining_mid_image_gets_the_current_session():
+    a, b = _clients()
+    webapp._live_bob_session.update({"sid": "abc", "index": 1, "total": 1, "side": 4, "hops": 1,
+                                     "shots": 64, "qubits": 4, "fidelity": 1.0, "flip_q": 0.0,
+                                     "task": "reconstruct"})
+    try:
+        late = webapp.socketio.test_client(webapp.app)
+        late.emit("join", {"role": "receiver"})
+        got = [e for e in late.get_received() if e["name"] == "session"]
+        assert got and got[0]["args"][0]["sid"] == "abc"
+    finally:
+        webapp._live_bob_session.clear()

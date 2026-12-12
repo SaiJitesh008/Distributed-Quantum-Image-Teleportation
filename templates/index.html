@@ -147,7 +147,7 @@
         <div class="card-h"><h3><em>&#xA7;04</em> VERIFICATION</h3><span class="muted small">Bob sends back what he rebuilt; scored against Alice's original</span></div>
         <div class="table-wrap">
             <table id="verify-table" class="vtable">
-                <thead><tr><th>Image</th><th>Alice's original</th><th>Bob before key<br><span class="small muted">detector clicks only</span></th><th>Bob after key<br><span class="small muted">clicks XOR correction bits</span></th><th>+ noise inversion<br><span class="small muted">only when F &lt; 1</span></th></tr></thead>
+                <thead><tr><th>Image</th><th>Alice's original</th><th>Bob before key<br><span class="small muted">detector clicks only</span></th><th>Bob after key<br><span class="small muted">clicks XOR correction bits</span></th><th>+ noise mitigation<br><span class="small muted">auto, only when F &lt; 1</span></th></tr></thead>
                 <tbody></tbody>
             </table>
         </div>
@@ -171,7 +171,7 @@
             </figure>
             <figure class="panel" id="mit-panel">
                 <canvas id="c-mit"></canvas>
-                <figcaption><b>+ noise inversion</b><span id="mit-cap">needs F &lt; 1</span></figcaption>
+                <figcaption><b>+ noise mitigation</b><span id="mit-cap">needs F &lt; 1</span></figcaption>
             </figure>
         </div>
         <div class="stats" id="bob-stats"></div>
