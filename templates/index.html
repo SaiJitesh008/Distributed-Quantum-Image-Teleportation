@@ -30,6 +30,7 @@
         <span class="pchip" data-role="receiver"><i></i>BOB</span>
         <span class="pchip" data-role="eve"><i></i>EVE</span>
         <span class="role-badge hidden" id="role-badge"></span>
+        <button class="btn back hidden" id="back-btn" onclick="goBack()" title="Leave this role and choose again">&#x2190; CHANGE ROLE</button>
     </div>
 </header>
 <div class="ticker"><div class="ticker-track">
@@ -138,6 +139,7 @@
                 <select id="side" title="Grid size for uploads"><option>2</option><option>4</option><option>8</option><option selected>16</option><option>32</option></select>
                 <button id="teleport-selected" class="btn" disabled>TELEPORT SELECTED</button>
                 <button id="teleport-all" class="btn primary">TELEPORT ALL 16 &#x2197;</button>
+                <button id="stop-btn" class="btn stop" disabled title="Stop the whole run so you can start again">&#x25A0; STOP</button>
             </div>
         </div>
         <div id="gallery" class="gallery"></div>

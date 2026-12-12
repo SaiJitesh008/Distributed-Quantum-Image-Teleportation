@@ -264,3 +264,6 @@ select {
 .edge-row > div { display: grid; grid-template-columns: 72px 72px; gap: 6px 8px; align-items: start; }
 .edge-row > div canvas { margin: 0; }
 .edge-row > div span { grid-column: 1 / -1; }
+.btn.back { margin-left: 8px; padding: 7px 10px; font-size: 11px; }
+.btn.stop:not(:disabled) { background: var(--bad); border-color: var(--bad); color: var(--bg); box-shadow: 4px 4px 0 var(--text); }
+label.btn.disabled { opacity: .35; pointer-events: none; }

@@ -110,3 +110,34 @@ def test_bob_rejoining_mid_image_gets_the_current_session():
         assert got and got[0]["args"][0]["sid"] == "abc"
     finally:
         webapp._live_bob_session.clear()
+
+
+def test_stop_aborts_the_run_and_tells_bob():
+    a, b = _clients()
+    webapp._cancel.set()
+    try:
+        with pytest.raises(webapp._Stopped):
+            webapp._run({"gallery": "all", "hops": 1, "fidelity": 1.0, "shots": 256})
+    finally:
+        webapp._cancel.clear()
+    events = b.get_received()
+    assert {e["name"] for e in events} <= ALLOWED | {"stopped"}
+    assert [e["name"] for e in events].count("session") == 1  # nothing after the first image
+    assert any(e["name"] == "stopped" for e in events)
+    assert any(e["name"] == "stopped" for e in a.get_received())
+    assert not webapp._live_bob_session
+
+
+def test_second_run_is_refused_while_busy_and_stop_needs_alice():
+    a, b = _clients()
+    webapp._busy.set()
+    try:
+        a.emit("teleport_request", {"gallery": "2/grass"})
+        assert any(e["name"] == "error_msg" for e in a.get_received())
+        b.emit("stop_request")  # Bob cannot stop Alice's run
+        assert not webapp._cancel.is_set()
+        a.emit("stop_request")
+        assert webapp._cancel.is_set()
+    finally:
+        webapp._busy.clear()
+        webapp._cancel.clear()

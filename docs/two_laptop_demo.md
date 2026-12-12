@@ -31,7 +31,9 @@ You need two laptops on the **same Wi-Fi** (a phone hotspot works well; some col
 9. Watch Bob's laptop. **BEFORE KEY** shows noise (his qubits measured without the correction bits); **AFTER KEY** shows the image appear as copies arrive.
 10. Back on Alice's laptop, **§04 VERIFICATION** shows what Bob rebuilt next to the original, with PSNR scores (green 20 dB or more, amber 15 to 20, red below 15).
 11. On Bob's laptop, **§02 WIRE INSPECTOR** lists every message his laptop received and shows three PASS checks: no pixels, no image names and no Alice-only messages reached it.
-12. Optional: a third device can open the same address and click **ENTER AS EVE** to see that the intercepted correction bits are about 50% ones, pure coin flips.
+12. To abort, press **STOP** (red, next to TELEPORT ALL 16). It stops the whole run, including any queued images, tells Bob's screen "Stopped by Alice", and lets you change the settings or pick another image and start again. Only one run can be active at a time.
+13. **← CHANGE ROLE** (top right) takes any laptop back to the role picker. If Alice leaves in the middle of a run, the run is stopped.
+14. Optional: a third device can open the same address and click **ENTER AS EVE** to see that the intercepted correction bits are about 50% ones, pure coin flips.
 
 ### If Bob's laptop cannot connect
 
@@ -52,13 +54,14 @@ The gallery has 4 different real photographs at each size, auto-levelled and tak
 
 Two ordinary laptops have no quantum link, so *physical* teleportation between them is impossible. The qubits are emulated by the server on **Alice's laptop**, which plays the role of the quantum hardware.
 
-Bob's laptop receives exactly three kinds of message. A server-side allow-list (`emit_to_bob` in `app.py`) refuses anything else:
+Bob's laptop receives only protocol messages (plus `presence`, the online indicators). A server-side allow-list (`emit_to_bob` in `app.py`) refuses anything else:
 
 | Event | Content | Carries image information? |
 |---|---|---|
 | `session` | grid size, number of hops, link fidelity, number of copies | No. Protocol settings only; no image name, brightness or pixels |
 | `bob_batch` | per copy: the **raw detector read-out** of Bob's qubits, measured *before* correction, plus the **classical correction bits** | Neither stream alone carries any: each is uniformly random. Only their XOR (computed in Bob's browser) follows the image's statistics |
 | `finished` | resource counters | No |
+| `stopped` | session id and the number of copies sent before Alice pressed STOP | No |
 
 Bob *tracks* his Pauli corrections instead of applying them, a standard technique called Pauli-frame tracking. For a measurement in the computational basis, an X correction just flips the measured bit, so Bob's browser computes `outcome = detector_clicks XOR x_correction_bits`.
 

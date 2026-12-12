@@ -54,9 +54,16 @@ BOB_ALLOWED = {
     "bob_batch": {"sid", "copies", "done", "format"},
     "finished": {"sid", "shots", "ebits", "classical_bits", "classical_pixel_bits"},
     "presence": {"sender", "receiver", "eve"},
+    "stopped": {"sid", "done"},
 }
 wire_log: list[dict] = []  # every event the server sent to Bob's room (for the audit endpoint)
 _lock = threading.Lock()
+_cancel = threading.Event()  # set by Alice's STOP button
+_busy = threading.Event()    # a run is in progress (one at a time)
+
+
+class _Stopped(Exception):
+    pass
 _sessions: dict[str, dict] = {}  # sid -> Alice-side record (original image, norm), never sent to Bob
 
 
@@ -139,6 +146,8 @@ def on_join(data):
 def on_disconnect(*_):
     if _roles.pop(request.sid, None):
         _broadcast_presence()
+        if _busy.is_set() and "sender" not in _roles.values():
+            _cancel.set()  # Alice left (back button or closed tab): stop her run
 
 
 def lan_addresses() -> list[str]:
@@ -197,6 +206,12 @@ def _teleport_one(img: np.ndarray, side: int, label: str, hops: int, shots: int,
     rng = np.random.default_rng()
     done = 0
     while done < shots:
+        if _cancel.is_set():
+            _live_bob_session.clear()
+            stop = {"sid": sid, "done": done}
+            emit_to_bob("stopped", stop)
+            socketio.emit("stopped", stop, to=["sender", "eve"])
+            raise _Stopped
         copies, eve_bits = [], []
         for _ in range(min(BATCH, shots - done)):
             seed = int(rng.integers(2**63))
@@ -257,14 +272,35 @@ def _run(params: dict) -> None:
 
 @socketio.on("teleport_request")
 def handle_teleport(params):
+    if _roles.get(request.sid) != "sender":
+        return
+    if _busy.is_set():
+        emit("error_msg", {"error": "A run is already in progress. Press STOP first."})
+        return
+    _busy.set()
+    _cancel.clear()
+    socketio.emit("run_state", {"running": True}, to="sender")
     socketio.start_background_task(_safe_run, params, request.sid)
+
+
+@socketio.on("stop_request")
+def handle_stop(*_):
+    """Alice's STOP button: abort the whole run (current image and any queued ones)."""
+    if _roles.get(request.sid) == "sender" and _busy.is_set():
+        _cancel.set()
 
 
 def _safe_run(params, sid):
     try:
         _run(params)
+    except _Stopped:
+        pass
     except Exception as exc:
         socketio.emit("error_msg", {"error": str(exc)}, to=sid)
+    finally:
+        _live_bob_session.clear()
+        _busy.clear()
+        socketio.emit("run_state", {"running": False}, to="sender")
 
 
 @socketio.on("bob_result")

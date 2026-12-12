@@ -11,11 +11,22 @@ function setRole(r) {
     const badge = $('role-badge');
     badge.textContent = {sender: 'You are Alice', receiver: 'You are Bob', eve: 'You are Eve'}[r];
     badge.className = 'role-badge ' + r;
+    $('back-btn').classList.remove('hidden');
+    history.pushState({role: r}, '', '#' + r);
     socket.emit('join', {role: r});
     if (r === 'sender') initAlice();
     if (r === 'receiver') installWireInspector();
 }
 socket.on('connect', () => { if (role) socket.emit('join', {role}); });
+// Back: leave the role. A fresh page load gives a clean socket (the server drops the old role)
+// and clean state; the boot screen is skipped because it was already shown this session.
+// If Alice leaves mid-run, the run is stopped (by the server when her socket drops).
+function goBack() {
+    if (role === 'sender' && running) socket.emit('stop_request');
+    // disconnect explicitly so the others see this role go offline at once
+    setTimeout(() => { socket.disconnect(); location.href = location.pathname; }, role === 'sender' && running ? 150 : 0);
+}
+window.addEventListener('popstate', () => { if (role) goBack(); });
 socket.on('presence', (p) => {
     document.querySelectorAll('.pchip').forEach((c) => c.classList.toggle('on', (p[c.dataset.role] || 0) > 0));
 });
@@ -70,7 +81,7 @@ async function initAlice() {
             d.innerHTML = `<img src="/gallery/${it.id}.png" alt="${it.name}"><div class="gname">${it.name}</div><div class="gsize">${side}x${side} &middot; ${2 * Math.log2(side)} qubits</div>`;
             d.onclick = () => {
                 document.querySelectorAll('.gitem').forEach((e) => e.classList.remove('sel'));
-                d.classList.add('sel'); selected = it.id; $('teleport-selected').disabled = false;
+                d.classList.add('sel'); selected = it.id; $('teleport-selected').disabled = running;
             };
             g.appendChild(d);
         }
@@ -80,6 +91,18 @@ function params() {
     return {hops: +$('hops').value, fidelity: +$('fidelity').value, shots: +$('shots').value, task: $('task').value};
 }
 $('teleport-selected').onclick = () => { if (selected) socket.emit('teleport_request', {...params(), gallery: selected}); };
+let running = false;
+function setRunning(on) {
+    running = on;
+    $('stop-btn').disabled = !on;
+    $('teleport-all').disabled = on;
+    $('teleport-selected').disabled = on || !selected;
+    $('file-input').disabled = on;
+    document.querySelector('label.btn.ghost').classList.toggle('disabled', on);
+    if (!on) $('netpath').classList.remove('running');
+}
+socket.on('run_state', (d) => { if (role === 'sender') setRunning(d.running); });
+$('stop-btn').onclick = () => { socket.emit('stop_request'); $('stop-btn').disabled = true; $('sender-status').textContent = 'Stopping...'; };
 $('teleport-all').onclick = () => socket.emit('teleport_request', {...params(), gallery: 'all'});
 $('file-input').addEventListener('change', (e) => {
     const f = e.target.files[0]; if (!f) return;
@@ -132,6 +155,17 @@ socket.on('verification', (v) => {
         cell.insertAdjacentHTML('beforeend', `<span class="score ${tier}">${v[k].psnr} dB</span>` +
             (v[k].ssim !== null && v[k].ssim !== undefined ? `<br><span class="muted small">SSIM ${v[k].ssim}</span>` : ''));
     });
+});
+socket.on('stopped', (d) => {
+    if (role === 'sender') {
+        $('sender-status').textContent = `Stopped by you after ${d.done.toLocaleString()} copies. Pick new settings or another image and start again.`;
+        const tr = aliceRows[d.sid];
+        if (tr) [...tr.children].slice(2).forEach((c) => { c.innerHTML = '<span class="muted">stopped</span>'; });
+    } else if (role === 'receiver' && S && S.sid === d.sid) {
+        $('bob-title').textContent = 'Stopped by Alice';
+        $('bob-meta').textContent = `after ${d.done.toLocaleString()} of ${S.shots.toLocaleString()} copies \u00b7 waiting for a new run`;
+        S = null;
+    }
 });
 socket.on('error_msg', (d) => { if (role === 'sender') $('sender-status').textContent = 'Error: ' + d.error; });
 
@@ -309,7 +343,7 @@ function renderWire() {
     const checks = [
         [violations.length === 0, 'No pixels, amplitudes, brightness or image names received' + (violations.length ? `: ${violations.slice(0, 3).join('; ')}` : '')],
         [!('alice_session' in wire) && !('verification' in wire) && !('progress' in wire), 'No Alice-only messages received'],
-        [Object.keys(wire).every((e) => ['joined', 'presence', 'session', 'bob_batch', 'finished'].includes(e)), 'Only protocol events: session, bob_batch, finished, presence'],
+        [Object.keys(wire).every((e) => ['joined', 'presence', 'session', 'bob_batch', 'finished', 'stopped'].includes(e)), 'Only protocol events: session, bob_batch, finished, stopped, presence'],
     ];
     $('wire-checks').innerHTML = checks.map(([ok, t]) => `<li class="${ok ? 'ok' : 'bad'}">${t}</li>`).join('');
 }
