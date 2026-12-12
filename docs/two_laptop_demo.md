@@ -98,3 +98,11 @@ Bob's browser then sends what it rebuilt back to Alice (Bob → Alice), and Alic
 - **Not physical teleportation.** The qubits are emulated on Alice's laptop, which is unavoidable without quantum hardware and a quantum link. Treat the server as the quantum hardware that both labs share.
 - **Gallery images are public.** Bob's browser never fetches them (verified above), but anyone could. For a strictly blind test, have Alice upload her own image.
 - **The server trusts the local network.** There is no authentication, so run it only on a network you control.
+
+## Before vs after the classical key (all 16 images)
+
+`python experiments/before_after_key.py` shows, for every gallery image, what Bob gets from his detector clicks alone (before the key) and after XOR-ing in the classical correction bits (after the key). Settings: 2 nodes, perfect links. Results are in `experiments/results/before_after_key.csv`.
+
+Before the key, every one of the 2^n possible outcomes shows up and the picture is flat noise (PSNR 6–15 dB, SSIM about 0). After the key the image appears (PSNR 21–34 dB, SSIM 0.90–0.99 for 8x8 and 16x16).
+
+![](../experiments/figures/before_after_key.png)
