@@ -3,15 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quantum Image Teleportation over a Repeater Chain</title>
+    <title>Quantum Image Teleportation - two-laptop demo</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <script src="{{ url_for('static', filename='vendor/socket.io.min.js') }}"></script>
 </head>
 <body>
     <div id="role-selector" class="role-overlay">
         <div class="role-card">
-            <h2>Select node role</h2>
-            <p class="hint">Open one browser tab per role (they can be on different machines on the same LAN).</p>
+            <h2>Which laptop is this?</h2>
+            <p class="hint">Run <code>python app.py</code> on Alice's laptop. On Bob's laptop open <code>http://&lt;alice-ip&gt;:5000</code>. Optionally open a third tab as Eve.</p>
             <div class="role-buttons">
                 <button onclick="setRole('sender')" class="primary-btn">ALICE (sender)</button>
                 <button onclick="setRole('receiver')" class="primary-btn">BOB (receiver)</button>
@@ -19,66 +19,66 @@
             </div>
         </div>
     </div>
-
     <div class="glass-bg"></div>
-
     <header>
         <h1>QUANTUM IMAGE TELEPORTATION</h1>
-        <p>QPIE image &rarr; entanglement-swapping repeater chain &rarr; shot-by-shot reconstruction</p>
+        <p>QPIE image &rarr; entanglement-swapping repeater chain &rarr; Bob rebuilds it from measurements</p>
     </header>
 
     <main class="container">
-        <!-- ALICE -->
-        <section id="sender-node" class="node-panel hidden">
+        <!-- ================= ALICE ================= -->
+        <section id="sender-node" class="node-panel wide hidden">
             <div class="node-header"><span class="status-dot online"></span><h2>ALICE</h2></div>
-            <div class="upload-area">
-                <p>Image to teleport</p>
-                <input type="file" id="file-input" accept="image/*" hidden>
-                <button onclick="document.getElementById('file-input').click()">CHOOSE IMAGE</button>
-            </div>
-            <div class="controls">
-                <label>Grid <select id="side"><option>4</option><option>8</option><option selected>16</option><option>32</option></select></label>
-                <label>Hops <input id="hops" type="number" min="1" max="4" value="2"></label>
+            <div class="controls four">
+                <label>Hops (nodes = hops + 1) <input id="hops" type="number" min="1" max="5" value="1"></label>
                 <label>Link fidelity F <input id="fidelity" type="number" min="0.5" max="1" step="0.01" value="1.0"></label>
-                <label>Bob's task <select id="task"><option value="reconstruct">Reconstruct image</option><option value="edges">Quantum edge detection (QHED)</option></select></label>
-                <label>Copies (shots) <input id="shots" type="number" min="16" max="8192" step="16" value="1024"></label>
+                <label>Copies (0 = auto by size) <input id="shots" type="number" min="0" max="16384" step="64" value="0"></label>
+                <label>Bob's task <select id="task"><option value="reconstruct">Reconstruct image</option><option value="edges">Quantum edge detection</option></select></label>
             </div>
-            <div id="sender-preview-container" class="image-container hidden">
-                <img id="sender-preview" src="" alt="Preview">
-                <button id="teleport-btn" class="primary-btn">TELEPORT</button>
+            <h3 class="sub">Test images: 4 real photographs at each size (click one)</h3>
+            <div id="gallery"></div>
+            <div class="row">
+                <button id="teleport-selected" class="primary-btn" disabled>TELEPORT SELECTED</button>
+                <button id="teleport-all" class="primary-btn">TELEPORT WHOLE GALLERY (16)</button>
+                <span class="or">or upload:</span>
+                <select id="side"><option>2</option><option>4</option><option>8</option><option selected>16</option><option>32</option></select>
+                <input type="file" id="file-input" accept="image/*">
             </div>
-            <div id="sender-status" class="status-msg">Waiting...</div>
+            <div id="sender-status" class="status-msg">Pick an image.</div>
+            <h3 class="sub">Verification: Alice's original vs what Bob rebuilt (Bob sends his result back)</h3>
+            <table id="verify-table" class="vtable">
+                <thead><tr><th>Image</th><th>Alice (original)</th><th>Bob: detector clicks only</th><th>Bob: corrected</th><th>Bob: + noise inversion</th></tr></thead>
+                <tbody></tbody>
+            </table>
         </section>
 
-        <!-- EVE -->
+        <!-- ================= EVE ================= -->
         <section id="eve-node" class="node-panel hidden">
             <div class="node-header"><span class="status-dot waiting"></span><h2>EVE (classical channel)</h2></div>
-            <p class="hint">Every classical bit exchanged by Alice, the repeaters and Bob. Without Bob's qubits they are a one-time pad: uniformly random and independent of the image.</p>
-            <canvas id="eve-canvas" width="256" height="256"></canvas>
+            <p class="hint">Every classical bit sent by Alice and the repeaters. Without Bob's qubits they are a one-time pad.</p>
+            <canvas id="eve-canvas" width="64" height="64"></canvas>
             <div id="eve-stats" class="status-msg">No traffic yet.</div>
         </section>
 
-        <!-- BOB -->
-        <section id="receiver-node" class="node-panel hidden">
+        <!-- ================= BOB ================= -->
+        <section id="receiver-node" class="node-panel wide hidden">
             <div class="node-header"><span class="status-dot waiting"></span><h2>BOB</h2></div>
-            <p class="hint">Bob receives no pixels and no state vector. Each teleported copy gives him one measurement outcome; the image emerges as the histogram fills.</p>
+            <p class="hint">Bob's laptop never receives pixels, amplitudes, the image name or its brightness. Per teleported copy it gets two streams that are each pure noise on their own: the detector read-out of his (uncorrected) qubits and the classical correction bits. This browser combines them.</p>
+            <div id="bob-session" class="status-msg">Waiting for Alice...</div>
             <div class="result-display">
-                <div class="canvas-wrapper">
-                    <h3 id="raw-title">RAW ESTIMATE</h3>
-                    <canvas id="restored-canvas" width="16" height="16"></canvas>
-                </div>
-                <div class="canvas-wrapper" id="mitigated-wrapper">
-                    <h3 id="mit-title">NOISE-INVERTED</h3>
-                    <canvas id="mitigated-canvas" width="16" height="16"></canvas>
-                </div>
+                <div class="canvas-wrapper"><h3>DETECTOR CLICKS ONLY</h3><canvas id="c-raw"></canvas><div class="cap">without correction bits</div></div>
+                <div class="canvas-wrapper"><h3>CORRECTED</h3><canvas id="c-corr"></canvas><div class="cap">clicks XOR correction bits</div></div>
+                <div class="canvas-wrapper"><h3>+ NOISE INVERSION</h3><canvas id="c-mit"></canvas><div class="cap" id="mit-cap">needs F &lt; 1</div></div>
             </div>
-            <button id="download-btn" class="secondary-btn hidden" onclick="downloadRestored()">DOWNLOAD PNG</button>
-            <div id="packet-log" class="log-window"></div>
-            <div id="receiver-status" class="status-msg">Waiting for teleported copies...</div>
+            <div id="receiver-status" class="status-msg"></div>
+            <h3 class="sub">Received so far</h3>
+            <div id="bob-history"></div>
+            <h3 class="sub">Wire inspector: everything that reached this laptop</h3>
+            <table id="wire-table" class="vtable"><thead><tr><th>Event</th><th>Messages</th><th>Bytes</th><th>Fields</th></tr></thead><tbody></tbody></table>
+            <ul id="wire-checks" class="checks"></ul>
         </section>
     </main>
-
-    <footer><p>qimtel &middot; faithful node-separated simulation &middot; see docs/paper.md</p></footer>
+    <footer><p>qimtel &middot; the qubits are emulated on Alice's laptop; see docs/two_laptop_demo.md</p></footer>
     <script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>
 </html>

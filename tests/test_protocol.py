@@ -74,3 +74,23 @@ def test_noise_degrades_fidelity():
         net, reg = run_image_teleportation(psi, hops=2, noise=NoiseModel(link_fidelity=0.9), seed=s)
         fids.append(abs(np.vdot(psi, net.state.vector(reg))) ** 2)
     assert 0.3 < np.mean(fids) < 0.95
+
+
+def test_pauli_frame_tracking_equals_correction():
+    """Measuring uncorrected qubits and XOR-ing with the x-frame gives the corrected statistics,
+    while the raw outcomes alone are uniformly random."""
+    psi = np.zeros(16)
+    psi[5] = 1.0  # basis state |0101>
+    raw_vals = set()
+    for s in range(200):
+        frames = []
+        net, reg = run_image_teleportation(psi, hops=2, seed=s, frames=frames)
+        raw = 0
+        for q in reg:
+            raw = (raw << 1) | net.measure("Bob", q)
+        xmask = 0
+        for x, _ in frames:
+            xmask = (xmask << 1) | x
+        assert raw ^ xmask == 5
+        raw_vals.add(raw)
+    assert len(raw_vals) == 16  # raw detector clicks are scrambled over all outcomes

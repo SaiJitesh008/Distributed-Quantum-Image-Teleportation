@@ -5,6 +5,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY qimtel ./qimtel
 COPY app.py diamond_16x16.png ./
+COPY gallery ./gallery
 COPY templates ./templates
 COPY static ./static
 EXPOSE 5000

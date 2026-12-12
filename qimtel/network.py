@@ -191,13 +191,23 @@ def establish_end_to_end_pair(net: QuantumNetwork) -> tuple[str, str, int, int]:
     return halves[0][0], halves[-1][1], x_frame, z_frame
 
 
-def teleport_qubit(net: QuantumNetwork, q: str) -> str:
-    """Teleport Alice's qubit ``q`` to Bob through the repeater chain."""
+def teleport_qubit(net: QuantumNetwork, q: str, frames: list | None = None) -> str:
+    """Teleport Alice's qubit ``q`` to Bob through the repeater chain.
+
+    By default Bob applies the Pauli correction to his qubit. If a ``frames``
+    list is given, Bob instead *tracks* the correction classically (Pauli-frame
+    tracking): the pending (x, z) pair is appended to ``frames`` and the qubit
+    is left uncorrected. For a computational-basis read-out Bob then simply
+    XORs his outcome with x, which is exactly equivalent.
+    """
     alice, bob = net.path[0], net.path[-1]
     a_half, b_half, x_frame, z_frame = establish_end_to_end_pair(net)
     z_bit, x_bit = net.bell_measure(alice, q, a_half)
     net.resources.bsm += 1
     zb, xb = net.send_classical(alice, bob, "teleport", (z_bit, x_bit))
+    if frames is not None:
+        frames.append((xb ^ x_frame, zb ^ z_frame))
+        return b_half
     # Bob's Pauli-frame correction, using only received classical bits
     if xb ^ x_frame:
         net.gate(bob, "X", b_half)
@@ -206,14 +216,14 @@ def teleport_qubit(net: QuantumNetwork, q: str) -> str:
     return b_half
 
 
-def teleport_register(net: QuantumNetwork, register: list[str]) -> list[str]:
+def teleport_register(net: QuantumNetwork, register: list[str], frames: list | None = None) -> list[str]:
     """Teleport a whole register qubit-by-qubit; returns Bob's labels in order."""
     alice, bob = net.path[0], net.path[-1]
     for q in register:
         net._check(alice, q)
     received: list[str] = []
     for i, q in enumerate(register):
-        received.append(teleport_qubit(net, q))
+        received.append(teleport_qubit(net, q, frames))
         if net.noise.memory_error > 0:
             # qubits waiting in memory (not yet sent / already received) dephase
             for w in register[i + 1:] + received[:-1]:
@@ -227,10 +237,11 @@ def run_image_teleportation(
     hops: int = 1,
     noise: NoiseModel = IDEAL,
     seed: int | None = None,
+    frames: list | None = None,
 ) -> tuple[QuantumNetwork, list[str]]:
     """Alice prepares ``amplitudes`` and teleports it to Bob over ``hops`` links."""
     path = ["Alice"] + [f"R{i}" for i in range(1, hops)] + ["Bob"]
     net = QuantumNetwork(path=path, noise=noise, seed=seed)
     reg = net.prepare("Alice", amplitudes)
-    bob_reg = teleport_register(net, reg)
+    bob_reg = teleport_register(net, reg, frames)
     return net, bob_reg

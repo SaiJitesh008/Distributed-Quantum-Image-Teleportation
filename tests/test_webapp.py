@@ -1,0 +1,78 @@
+"""The web demo must never send image information to Bob's laptop, yet Bob must recover the image."""
+import json
+
+import numpy as np
+import pytest
+
+pytest.importorskip("flask_socketio")
+
+import app as webapp  # noqa: E402
+from qimtel.readout import psnr  # noqa: E402
+
+ALLOWED = {"joined", "session", "bob_batch", "finished"}
+
+
+def _clients():
+    a = webapp.socketio.test_client(webapp.app)
+    b = webapp.socketio.test_client(webapp.app)
+    a.emit("join", {"role": "sender"})
+    b.emit("join", {"role": "receiver"})
+    return a, b
+
+
+def _bob_decode(events):
+    """What Bob's browser does: XOR detector clicks with the x correction bits."""
+    sess = next(e["args"][0] for e in events if e["name"] == "session")
+    n, h = sess["qubits"], sess["hops"]
+    raw_c, corr_c = np.zeros(2**n), np.zeros(2**n)
+    for e in events:
+        if e["name"] != "bob_batch":
+            continue
+        for raw, bits in e["args"][0]["copies"]:
+            xmask = 0
+            for i in range(n):
+                x = 0
+                for j in range(h):
+                    x ^= int(bits[2 * (i * h + j) + 1])
+                xmask = (xmask << 1) | x
+            raw_c[raw] += 1
+            corr_c[raw ^ xmask] += 1
+    return sess, raw_c, corr_c
+
+
+def test_bob_receives_no_image_information_but_recovers_image():
+    a, b = _clients()
+    webapp._run({"gallery": "8/phantom", "hops": 2, "fidelity": 1.0, "shots": 2048})
+    events = b.get_received()
+    assert {e["name"] for e in events} <= ALLOWED
+    blob = json.dumps([e["args"] for e in events])
+    for word in ("phantom", "norm", "image", "pixels", "amplitude"):
+        assert word not in blob
+    for e in events:  # every number Bob gets is an integer except the two link parameters
+        if e["name"] == "bob_batch":
+            assert all(isinstance(r, int) and set(bits) <= {"0", "1"} for r, bits in e["args"][0]["copies"])
+    sess, raw_c, corr_c = _bob_decode(events)
+    img = webapp._load_gallery("8/phantom")[0]
+    norm = np.linalg.norm(img)
+    rebuilt = np.sqrt(corr_c / corr_c.sum()) * norm
+    noise_only = np.sqrt(raw_c / raw_c.sum()) * norm
+    assert psnr(img, rebuilt.reshape(8, 8)) > 22
+    assert psnr(img, noise_only.reshape(8, 8)) < psnr(img, rebuilt.reshape(8, 8)) - 6
+    # the detector stream alone is close to uniform over all 64 outcomes
+    assert (raw_c > 0).sum() >= 60
+
+
+def test_emit_guard_blocks_image_fields():
+    with pytest.raises(RuntimeError):
+        webapp.emit_to_bob("session", {"sid": "x", "norm": 3.0})
+    with pytest.raises(RuntimeError):
+        webapp.emit_to_bob("image", {"pixels": [1, 2]})
+
+
+def test_verification_loop_reaches_alice():
+    a, b = _clients()
+    webapp._run({"gallery": "4/retina", "hops": 1, "fidelity": 1.0, "shots": 1024})
+    sess, _, corr_c = _bob_decode(b.get_received())
+    b.emit("bob_result", {"sid": sess["sid"], "raw": np.sqrt(corr_c / corr_c.sum()).tolist()})
+    ver = [e for e in a.get_received() if e["name"] == "verification"]
+    assert ver and ver[0]["args"][0]["raw"]["psnr"] > 20

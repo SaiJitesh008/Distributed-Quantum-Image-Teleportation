@@ -21,5 +21,7 @@ def test_multi_node_tcp_run():
         t.join(timeout=120)
     srv.shutdown()
     srv.server_close()
-    img = np.array(results["Bob"]["image"])
-    assert psnr(load_image(None, 4), img) > 20
+    ref = load_image(None, 4)
+    unit = np.array(results["Bob"]["unit_image"])
+    assert "norm" not in results["Bob"]
+    assert psnr(ref, unit / np.linalg.norm(unit) * np.linalg.norm(ref)) > 20

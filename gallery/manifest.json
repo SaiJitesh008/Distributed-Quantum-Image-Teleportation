@@ -1,0 +1,130 @@
+[
+ {
+  "id": "16/cameraman",
+  "side": 16,
+  "name": "cameraman",
+  "source": "camera",
+  "license": "CC0 (Lav Varshney)",
+  "contrast_std": 73.1
+ },
+ {
+  "id": "16/cat",
+  "side": 16,
+  "name": "cat",
+  "source": "chelsea",
+  "license": "CC0 (Stefan van der Walt)",
+  "contrast_std": 40.7
+ },
+ {
+  "id": "16/horse",
+  "side": 16,
+  "name": "horse",
+  "source": "horse",
+  "license": "public domain silhouette (openclipart)",
+  "contrast_std": 100.0
+ },
+ {
+  "id": "16/coffee",
+  "side": 16,
+  "name": "coffee",
+  "source": "coffee",
+  "license": "CC0 (Rachel Michetti)",
+  "contrast_std": 62.0
+ },
+ {
+  "id": "8/rocket",
+  "side": 8,
+  "name": "rocket",
+  "source": "rocket",
+  "license": "SpaceX photo, public domain (CC0)",
+  "contrast_std": 52.1
+ },
+ {
+  "id": "8/phantom",
+  "side": 8,
+  "name": "phantom",
+  "source": "shepp_logan_phantom",
+  "license": "Shepp-Logan phantom (synthetic medical test image)",
+  "contrast_std": 75.8
+ },
+ {
+  "id": "8/coins",
+  "side": 8,
+  "name": "coins",
+  "source": "coins",
+  "license": "Brooklyn Museum, no known copyright",
+  "contrast_std": 53.3
+ },
+ {
+  "id": "8/moon",
+  "side": 8,
+  "name": "moon",
+  "source": "moon",
+  "license": "public domain",
+  "contrast_std": 42.4
+ },
+ {
+  "id": "4/retina",
+  "side": 4,
+  "name": "retina",
+  "source": "retina",
+  "license": "Wikimedia Commons, CC BY-SA 3.0 (H\u00e4ggstr\u00f6m)",
+  "contrast_std": 83.2
+ },
+ {
+  "id": "4/clock",
+  "side": 4,
+  "name": "clock",
+  "source": "clock",
+  "license": "CC0 (Stefan van der Walt)",
+  "contrast_std": 76.1
+ },
+ {
+  "id": "4/text",
+  "side": 4,
+  "name": "text",
+  "source": "text",
+  "license": "Wikipedia, public domain",
+  "contrast_std": 72.1
+ },
+ {
+  "id": "4/hubble",
+  "side": 4,
+  "name": "hubble",
+  "source": "hubble_deep_field",
+  "license": "NASA/ESA Hubble, public domain",
+  "contrast_std": 65.0
+ },
+ {
+  "id": "2/checkerboard",
+  "side": 2,
+  "name": "checkerboard",
+  "source": "checkerboard",
+  "license": "synthetic calibration image",
+  "contrast_std": 116.5
+ },
+ {
+  "id": "2/page",
+  "side": 2,
+  "name": "page",
+  "source": "page",
+  "license": "scanned page, public domain",
+  "contrast_std": 83.9
+ },
+ {
+  "id": "2/brick",
+  "side": 2,
+  "name": "brick",
+  "source": "brick",
+  "license": "CC0 (Stefan van der Walt)",
+  "contrast_std": 101.8
+ },
+ {
+  "id": "2/grass",
+  "side": 2,
+  "name": "grass",
+  "source": "grass",
+  "license": "CC0 (Stefan van der Walt)",
+  "contrast_std": 108.6
+ }
+]

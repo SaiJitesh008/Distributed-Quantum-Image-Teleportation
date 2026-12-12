@@ -5,10 +5,11 @@ A faithful, node-separated simulation of **teleporting quantum images through an
 > Research write-up with every result: **[docs/paper.md](docs/paper.md)**
 > Multi-node benchmark (2x2 to 16x16 images over 2 to 6 node processes): **[docs/network_benchmark.md](docs/network_benchmark.md)**
 > Running the nodes on separate real devices: **[docs/multi_device.md](docs/multi_device.md)**
+> Two-laptop web demo with 16 real test images, and the audit that no image data reaches Bob: **[docs/two_laptop_demo.md](docs/two_laptop_demo.md)**
 
-| Bob reconstructs from 8,192 teleported copies (2 hops, F = 0.97) | Bob runs quantum edge detection on the teleported state | Eve sees only uniformly random bits |
+| Alice: 16-image test gallery and verification of what Bob rebuilt | Bob: detector clicks only (noise), corrected image, wire inspector | Eve sees only uniformly random bits |
 |---|---|---|
-| ![](docs/img/bob_reconstruct.png) | ![](docs/img/bob_edges.png) | ![](docs/img/eve.png) |
+| ![](docs/img/two_laptop_alice.png) | ![](docs/img/two_laptop_bob.png) | ![](docs/img/eve.png) |
 
 ## Is this real quantum teleportation?
 
@@ -47,8 +48,8 @@ The v0 code is kept in [`legacy/`](legacy/) for reference.
 ```bash
 pip install -r requirements.txt
 
-# web demo: open http://localhost:5000 in three tabs (or on three machines on your LAN)
-python app.py                         # choose ALICE / BOB / EVE in each tab
+# web demo: run on Alice's laptop, open http://<alice-ip>:5000 on Bob's laptop
+python app.py                         # choose ALICE / BOB / EVE; Alice has a 16-image test gallery
 
 # real multi-process network: Alice, repeaters and Bob are separate OS processes over TCP
 python -m qimtel.distributed demo --image diamond_16x16.png --side 8 --hops 3 --shots 300

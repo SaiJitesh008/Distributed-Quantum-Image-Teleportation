@@ -1,43 +1,109 @@
-"""Web demo: Alice (sender), Bob (receiver) and Eve (classical-channel tap) in separate browser tabs.
+"""Two-laptop web demo: Alice (sender), Bob (receiver) and Eve (classical-channel tap).
 
-What each role receives over Socket.IO is exactly what that party would have
-in a real network:
-* Bob  -> only his own measurement outcomes (one basis index per teleported
-          copy) plus the classical side information (the image norm).
-* Eve  -> every classical bit sent between nodes (Pauli corrections and swap
-          outcomes). They are uniformly random and carry no image information.
-* Alice-> progress only.
-No role ever receives a state vector.
+Run it on Alice's laptop (``python app.py``); Bob opens http://<alice-ip>:5000 on
+his own laptop. The quantum hardware (all qubits) is emulated inside this server.
+
+What reaches Bob's laptop, and nothing else (enforced by ``emit_to_bob``):
+* ``session``       protocol parameters only (grid size, hops, link fidelity,
+                    number of copies). No image name, no norm, no pixels.
+* ``bob_batch``     per teleported copy: (a) the raw detector read-out of Bob's
+                    qubits, measured *uncorrected*, and (b) the classical
+                    correction bits from Alice and the repeaters. Each of the two
+                    streams alone is uniformly random; Bob's browser XORs them
+                    (Pauli-frame tracking) to get the true outcome.
+* ``finished``      resource counters.
+Bob's browser builds the image itself from those outcomes and sends its result
+back to Alice for verification (Bob -> Alice is allowed).
 """
 from __future__ import annotations
 
 import base64
 import io
+import json
+import os
+import threading
+from pathlib import Path
 
 import numpy as np
-from flask import Flask, render_template, request
+from flask import Flask, abort, jsonify, render_template, request, send_from_directory
 from flask_socketio import SocketIO, emit, join_room
 from PIL import Image
 
-from qimtel.analytics import analytic_channel, flip_probability, invert_bitflip
+from qimtel.analytics import analytic_channel, flip_probability
 from qimtel.encodings import encode_qpie
 from qimtel.network import run_image_teleportation
-from qimtel.qhed import qhed_shot_on_network
 from qimtel.noise import NoiseModel
+from qimtel.qhed import qhed_shot_on_network
+from qimtel.readout import psnr, ssim
+
+ROOT = Path(__file__).resolve().parent
+GALLERY = ROOT / "gallery"
+MANIFEST = json.loads((GALLERY / "manifest.json").read_text())
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = "qimtel-demo"
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
 
 BATCH = 64
-MAX_SHOTS = 8192
+MAX_SHOTS = 16384
+DEFAULT_SHOTS = {2: 512, 4: 1024, 8: 2048, 16: 4096, 32: 8192}
+
+# ---------------------------------------------------------------- wire guard --
+BOB_ALLOWED = {
+    "session": {"sid", "index", "total", "side", "hops", "shots", "qubits", "fidelity", "flip_q", "task"},
+    "bob_batch": {"sid", "copies", "done", "format"},
+    "finished": {"sid", "shots", "ebits", "classical_bits", "classical_pixel_bits"},
+}
+wire_log: list[dict] = []  # every event the server sent to Bob's room (for the audit endpoint)
+_lock = threading.Lock()
+_sessions: dict[str, dict] = {}  # sid -> Alice-side record (original image, norm), never sent to Bob
 
 
+def emit_to_bob(event: str, payload: dict) -> None:
+    """The only way the server talks to Bob. Refuses any field not on the allow-list."""
+    allowed = BOB_ALLOWED.get(event)
+    if allowed is None or not set(payload) <= allowed:
+        raise RuntimeError(f"blocked: {event} with fields {sorted(set(payload) - (allowed or set()))}")
+    data = json.dumps(payload)
+    with _lock:
+        wire_log.append({"event": event, "bytes": len(data), "fields": sorted(payload)})
+    socketio.emit(event, payload, to="receiver")
+
+
+# -------------------------------------------------------------------- routes --
 @app.route("/")
 def index():
     return render_template("index.html")
 
 
+@app.route("/api/gallery")
+def gallery_index():
+    return jsonify([{k: e[k] for k in ("id", "side", "name", "license")} for e in MANIFEST])
+
+
+@app.route("/gallery/<int:side>/<name>.png")
+def gallery_image(side: int, name: str):
+    # Requested by Alice's page only (Bob's page never asks for it). These are public
+    # demo inputs; use an uploaded image for a strictly blind test.
+    if not (GALLERY / str(side) / f"{name}.png").exists():
+        abort(404)
+    return send_from_directory(GALLERY / str(side), f"{name}.png")
+
+
+@app.route("/api/wire")
+def wire_audit():
+    """Summary of everything the server has sent to Bob's room."""
+    with _lock:
+        by_event: dict[str, dict] = {}
+        for w in wire_log:
+            e = by_event.setdefault(w["event"], {"messages": 0, "bytes": 0, "fields": set()})
+            e["messages"] += 1
+            e["bytes"] += w["bytes"]
+            e["fields"].update(w["fields"])
+    return jsonify({k: {**v, "fields": sorted(v["fields"])} for k, v in by_event.items()})
+
+
+# ------------------------------------------------------------------ sockets --
 @socketio.on("join")
 def on_join(data):
     role = data.get("role")
@@ -46,75 +112,98 @@ def on_join(data):
         emit("joined", {"role": role})
 
 
-def _decode_upload(data_url: str, side: int) -> np.ndarray:
+def _load_upload(data_url: str, side: int) -> np.ndarray:
     raw = base64.b64decode(data_url.split(",", 1)[1])
-    img = Image.open(io.BytesIO(raw)).convert("L").resize((side, side), Image.LANCZOS)
+    img = Image.open(io.BytesIO(raw)).convert("L").resize((side, side), Image.BOX)
     return np.asarray(img, dtype=float)
 
 
+def _load_gallery(gid: str) -> tuple[np.ndarray, int]:
+    e = next((m for m in MANIFEST if m["id"] == gid), None)
+    if e is None:
+        raise ValueError(f"unknown gallery image {gid}")
+    img = np.asarray(Image.open(GALLERY / f"{gid}.png").convert("L"), dtype=float)
+    return img, e["side"]
+
+
+def _teleport_one(img: np.ndarray, side: int, label: str, hops: int, shots: int, fidelity: float,
+                  task: str, index: int, total: int) -> None:
+    sid = os.urandom(6).hex()
+    noise = NoiseModel(link_fidelity=fidelity)
+    enc = encode_qpie(img)
+    n = enc.num_qubits
+    q = flip_probability(analytic_channel(noise, hops)) if fidelity < 1 else 0.0
+    _sessions[sid] = {"img": img, "norm": enc.side_info["norm"], "label": label, "side": side,
+                      "hops": hops, "fidelity": fidelity, "shots": shots, "task": task}
+    socketio.emit("alice_session", {"sid": sid, "label": label, "side": side, "index": index,
+                                    "total": total, "image": img.astype(int).tolist()}, to="sender")
+    emit_to_bob("session", {"sid": sid, "index": index, "total": total, "side": side, "hops": hops,
+                            "shots": shots, "qubits": n, "fidelity": fidelity, "flip_q": q, "task": task})
+    socketio.emit("session", {"sid": sid, "side": side, "hops": hops, "shots": shots, "qubits": n,
+                              "fidelity": fidelity}, to="eve")
+    rng = np.random.default_rng()
+    done = 0
+    while done < shots:
+        copies, eve_bits = [], []
+        for _ in range(min(BATCH, shots - done)):
+            seed = int(rng.integers(2**63))
+            if task == "edges":
+                # QHED needs real corrections on the qubits, so the hardware applies them
+                net, bob_reg = run_image_teleportation(enc.amplitudes, hops, noise, seed=seed)
+                shift = 1 if (done + len(copies)) % 2 == 0 else side
+                anc, outcome = qhed_shot_on_network(net, bob_reg, shift)
+                copies.append([int(shift == side), anc, outcome])
+            else:
+                frames: list = []
+                net, bob_reg = run_image_teleportation(enc.amplitudes, hops, noise, seed=seed, frames=frames)
+                raw = 0
+                for qb in bob_reg:  # Bob's detectors read his *uncorrected* qubits
+                    raw = (raw << 1) | net.measure("Bob", qb)
+                bits = "".join(f"{m.bits[0]}{m.bits[1]}" for m in net.classical_log)
+                copies.append([raw, bits])
+            eve_bits.extend(b for m in net.classical_log for b in m.bits)
+        done += len(copies)
+        emit_to_bob("bob_batch", {"sid": sid, "copies": copies, "done": done,
+                                  "format": "edges" if task == "edges" else "raw+bits"})
+        socketio.emit("classical_bits", {"bits": eve_bits[:512], "count": len(eve_bits),
+                                         "ones": int(sum(eve_bits))}, to="eve")
+        socketio.emit("progress", {"sid": sid, "done": done, "shots": shots}, to="sender")
+        socketio.sleep(0)
+    ebits = shots * n * hops
+    fin = {"sid": sid, "shots": shots, "ebits": ebits, "classical_bits": 2 * ebits,
+           "classical_pixel_bits": side * side * 8}
+    emit_to_bob("finished", fin)
+    socketio.emit("finished", fin, to=["sender", "eve"])
+
+
 def _run(params: dict) -> None:
-    side = int(params.get("side", 16))
-    if side not in (4, 8, 16, 32):
-        raise ValueError("side must be 4, 8, 16 or 32")
-    hops = int(np.clip(int(params.get("hops", 2)), 1, 4))
-    shots = int(np.clip(int(params.get("shots", 1024)), 1, MAX_SHOTS))
+    hops = int(np.clip(int(params.get("hops", 1)), 1, 5))
     fidelity = float(np.clip(float(params.get("fidelity", 1.0)), 0.5, 1.0))
     task = params.get("task", "reconstruct")
     if task not in ("reconstruct", "edges"):
         raise ValueError("task must be 'reconstruct' or 'edges'")
-    noise = NoiseModel(link_fidelity=fidelity)
-    img = _decode_upload(params["image"], side)
-    enc = encode_qpie(img)
-    n = enc.num_qubits
-    q = flip_probability(analytic_channel(noise, hops)) if fidelity < 1 else 0.0
-
-    # classical side information Bob needs, announced over the classical channel
-    socketio.emit("session", {"side": side, "hops": hops, "shots": shots, "qubits": n,
-                              "norm": enc.side_info["norm"], "fidelity": fidelity,
-                              "flip_q": q, "task": task}, to="receiver")
-    socketio.emit("session", {"side": side, "hops": hops, "shots": shots, "qubits": n,
-                              "fidelity": fidelity}, to="eve")
-    rng = np.random.default_rng()
-    counts = np.zeros(2**n)
-    done = 0
-    while done < shots:
-        batch_outcomes, eve_bits = [], []
-        for _ in range(min(BATCH, shots - done)):
-            net, bob_reg = run_image_teleportation(enc.amplitudes, hops=hops, noise=noise,
-                                                   seed=int(rng.integers(2**63)))
-            if task == "edges":  # Bob runs QHED on the received state, alternating directions
-                shift = 1 if (done + len(batch_outcomes)) % 2 == 0 else side
-                anc, outcome = qhed_shot_on_network(net, bob_reg, shift)
-                batch_outcomes.append([int(shift == side), anc, outcome])
-            else:
-                outcome = 0
-                for qb in bob_reg:
-                    outcome = (outcome << 1) | net.measure("Bob", qb)
-                batch_outcomes.append(outcome)
-                counts[outcome] += 1
-            eve_bits.extend(b for m in net.classical_log for b in m.bits)
-        done += len(batch_outcomes)
-        payload = {"outcomes": batch_outcomes, "done": done}
-        if q > 0 and task == "reconstruct":  # Bob's own post-processing, shown alongside the raw estimate
-            mit = invert_bitflip(counts / done, q)
-            payload["mitigated"] = (np.sqrt(mit) * enc.side_info["norm"]).tolist()
-        socketio.emit("measurements", payload, to="receiver")
-        socketio.emit("classical_bits", {"bits": eve_bits[:512], "count": len(eve_bits),
-                                         "ones": int(sum(eve_bits))}, to="eve")
-        socketio.emit("progress", {"done": done, "shots": shots}, to="sender")
-        socketio.sleep(0)
-    ebits = shots * n * hops
-    socketio.emit("finished", {"shots": shots, "ebits": ebits,
-                               "classical_bits": 2 * ebits,
-                               "classical_pixel_bits": side * side * 8}, to=["sender", "receiver", "eve"])
+    jobs = []
+    if params.get("gallery") == "all":
+        for e in MANIFEST:
+            img, side = _load_gallery(e["id"])
+            jobs.append((img, side, e["id"]))
+    elif params.get("gallery"):
+        img, side = _load_gallery(params["gallery"])
+        jobs.append((img, side, params["gallery"]))
+    else:
+        side = int(params.get("side", 16))
+        if side not in (2, 4, 8, 16, 32):
+            raise ValueError("side must be 2, 4, 8, 16 or 32")
+        jobs.append((_load_upload(params["image"], side), side, "upload"))
+    for k, (img, side, label) in enumerate(jobs):
+        shots = int(params.get("shots") or 0) or DEFAULT_SHOTS[side]
+        shots = int(np.clip(shots, 16, MAX_SHOTS))
+        _teleport_one(img, side, label, hops, shots, fidelity, task, k + 1, len(jobs))
 
 
 @socketio.on("teleport_request")
 def handle_teleport(params):
-    try:
-        socketio.start_background_task(_safe_run, params, request.sid)
-    except Exception as exc:  # pragma: no cover
-        emit("error_msg", {"error": str(exc)})
+    socketio.start_background_task(_safe_run, params, request.sid)
 
 
 def _safe_run(params, sid):
@@ -124,8 +213,28 @@ def _safe_run(params, sid):
         socketio.emit("error_msg", {"error": str(exc)}, to=sid)
 
 
-if __name__ == "__main__":
-    import os
+@socketio.on("bob_result")
+def on_bob_result(data):
+    """Bob reports his reconstruction (sqrt-probabilities, any scale); Alice checks it."""
+    s = _sessions.get(data.get("sid"))
+    if s is None or s["task"] != "reconstruct":
+        return
+    side = s["side"]
+    out = {"sid": data["sid"], "label": s["label"], "side": side}
+    for key in ("raw", "mitigated", "no_correction"):
+        v = data.get(key)
+        if v is None:
+            continue
+        v = np.asarray(v, float)
+        if v.size != side * side:
+            return
+        nrm = np.linalg.norm(v)
+        bob_img = np.clip(v / nrm * s["norm"] if nrm > 0 else v, 0, 255).reshape(side, side)
+        out[key] = {"image": bob_img.round(1).tolist(), "psnr": round(psnr(s["img"], bob_img), 2),
+                    "ssim": round(ssim(s["img"], bob_img), 3) if side >= 8 else None}
+    socketio.emit("verification", out, to="sender")
 
+
+if __name__ == "__main__":
     socketio.run(app, debug=False, host=os.environ.get("QIMTEL_HOST", "0.0.0.0"),
                  port=int(os.environ.get("QIMTEL_PORT", "5000")), allow_unsafe_werkzeug=True)

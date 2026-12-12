@@ -55,6 +55,8 @@ class _Handler(socketserver.StreamRequestHandler):
                 t = srv.traffic.setdefault(node, {"rpc_calls": 0, "bytes_in": 0, "bytes_out": 0})
                 t["rpc_calls"] += 1
                 t["bytes_in"] += len(raw)
+                if b'"re"' in raw or b'"im"' in raw:  # positive control: amplitudes do flow *from* Alice
+                    t["amplitude_messages_in"] = t.get("amplitude_messages_in", 0) + 1
             try:
                 if req["op"] == "hello":
                     node = req["node"]
@@ -70,6 +72,9 @@ class _Handler(socketserver.StreamRequestHandler):
             out = (json.dumps(resp) + "\n").encode()
             if node is not None and node in srv.traffic:
                 srv.traffic[node]["bytes_out"] += len(out)
+                # audit: does anything amplitude- or image-like go to this node?
+                if any(tag in out for tag in (b'"re"', b'"im"', b'norm', b'pixel', b'image')):
+                    srv.traffic[node]["image_like_messages"] = srv.traffic[node].get("image_like_messages", 0) + 1
             self.wfile.write(out)
             self.wfile.flush()
 
@@ -185,7 +190,8 @@ def run_node(node: str, port: int, shots: int, side: int, image: str | None = No
         from .encodings import encode_qpie
 
         enc = encode_qpie(load_image(image, side))
-        c.call("send", to=path[-1], kind="side_info", data={"norm": enc.side_info["norm"], "side": side})
+        # only the protocol parameter crosses; the image norm stays with Alice
+        c.call("send", to=path[-1], kind="side_info", data={"side": side})
         for _ in range(shots):
             reg = c.call("prepare", re=enc.amplitudes.real.tolist(), im=enc.amplitudes.imag.tolist())
             for q in reg:
@@ -232,12 +238,13 @@ def run_node(node: str, port: int, shots: int, side: int, image: str | None = No
     from .encodings import decode_qpie
 
     elapsed = time.perf_counter() - t0
-    img = decode_qpie(counts / shots, side, {"norm": info["norm"]})
+    # Bob knows the image only up to brightness: sqrt of his estimated probabilities
+    unit = np.sqrt(counts / shots).reshape(side, side)
     eve = c.call("eve_log")
     stats = c.call("stats")
     eve_bits = [b for m in eve if m[2] in ("swap", "teleport") for b in m[3]]
-    result = {"image": img.tolist(), "counts": counts.tolist(), "shots": shots,
-              "norm": info["norm"], "seconds": elapsed, "snapshots": snapshots, "eve_messages": len(eve),
+    result = {"unit_image": unit.tolist(), "counts": counts.tolist(), "shots": shots,
+              "seconds": elapsed, "snapshots": snapshots, "eve_messages": len(eve),
               "eve_bits": len(eve_bits), "eve_fraction_ones": float(np.mean(eve_bits)) if eve_bits else None,
               "eve_sample": eve[:8], "stats": stats}
     if out:
@@ -272,6 +279,11 @@ def run_network(side: int, hops: int, shots: int, fidelity: float = 1.0, image: 
     res = json.loads(Path(out).read_text())
     res["wall_seconds"] = wall
     res["node_processes"] = len(procs)
+    # evaluator side (knows the original): restore absolute brightness for scoring
+    from .encodings import decode_qpie, encode_qpie
+
+    enc = encode_qpie(load_image(image, side))
+    res["image"] = decode_qpie(np.array(res["counts"]) / res["shots"], side, enc.side_info).tolist()
     return res
 
 
