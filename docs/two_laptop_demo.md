@@ -1,11 +1,43 @@
 # Two-laptop demo: 16 real images, and proof that no image data reaches Bob
 
-## How to run it on two laptops (same Wi-Fi)
+## Step by step: running it on two real laptops
 
-1. **Alice's laptop.** Clone the repo, then `pip install -r requirements.txt`, then `python app.py`. Find the laptop's IP address (for example `192.168.1.20`).
-2. **Bob's laptop.** Open `http://192.168.1.20:5000` and click **BOB**.
-3. **Alice's laptop.** Open `http://localhost:5000`, click **ALICE**, then pick an image from the gallery or press **TELEPORT WHOLE GALLERY (16)**.
-4. **Optional.** A third device can open the page as **EVE** to watch the classical channel.
+You need two laptops on the **same Wi-Fi** (a phone hotspot works well; some college and office networks block laptop-to-laptop traffic). Only Alice's laptop needs Python. Bob's laptop only needs a web browser.
+
+### On Alice's laptop (runs the server)
+
+1. Install **Python 3.10 or newer** from python.org. On Windows, tick "Add Python to PATH" during setup.
+2. Open a terminal (Windows: PowerShell; Mac: Terminal) and run:
+   ```bash
+   git clone https://github.com/SaiJitesh008/Distributed-Quantum-Image-Teleportation.git
+   cd Distributed-Quantum-Image-Teleportation
+   git checkout claude/project-thread-nrhy25   # until the PR is merged
+   python -m pip install -r requirements.txt
+   python app.py
+   ```
+   On a Mac, use `python3` instead of `python` if `python` is not found.
+3. The terminal prints the address, for example `http://192.168.1.20:5000`. If Windows asks whether Python may use the network, click **Allow** (tick "Private networks").
+4. Open `http://localhost:5000` in a browser on Alice's laptop and click **ENTER AS ALICE**. The **§02 CONNECT BOB** box shows the exact address for Bob, with a Copy button.
+
+### On Bob's laptop (browser only)
+
+5. Type the address from step 4 into any browser, for example `http://192.168.1.20:5000`.
+6. Click **ENTER AS BOB**. On Alice's screen, the **BOB** chip in the top bar turns green.
+
+### Run the demo
+
+7. On Alice's laptop, choose the settings in **§01 NETWORK**: repeaters (0 to 4, so 2 to 6 nodes) and link fidelity F (1.00 is a perfect link; 0.97 adds realistic noise).
+8. Click **TELEPORT ALL 16**, or click one image and then **TELEPORT SELECTED**. You can also upload your own picture and pick its grid size.
+9. Watch Bob's laptop. **BEFORE KEY** shows noise (his qubits measured without the correction bits); **AFTER KEY** shows the image appear as copies arrive.
+10. Back on Alice's laptop, **§04 VERIFICATION** shows what Bob rebuilt next to the original, with PSNR scores (green 20 dB or more, amber 15 to 20, red below 15).
+11. On Bob's laptop, **§02 WIRE INSPECTOR** lists every message his laptop received and shows three PASS checks: no pixels, no image names and no Alice-only messages reached it.
+12. Optional: a third device can open the same address and click **ENTER AS EVE** to see that the intercepted correction bits are about 50% ones, pure coin flips.
+
+### If Bob's laptop cannot connect
+
+- Check both laptops are on the same network, and try a phone hotspot.
+- Windows: allow Python through the firewall (Windows Security, Firewall, "Allow an app through firewall").
+- Port 5000 busy (common on Macs, AirPlay uses it): run `QIMTEL_PORT=5077 python app.py` (PowerShell: `$env:QIMTEL_PORT=5077; python app.py`) and use `:5077` in the address.
 
 The gallery has 4 different real photographs at each size, auto-levelled and taken from scikit-image's public-domain and CC0 sample set (`gallery/manifest.json`, rebuild with `python experiments/make_gallery.py`):
 
@@ -42,7 +74,7 @@ Bob's browser then sends what it rebuilt back to Alice (Bob → Alice), and Alic
 
 | | Perfect links | F = 0.97 |
 |---|---|---|
-| HTTP paths requested by Bob | `/`, `style.css`, `socket.io.min.js`, `script.js`, `/socket.io/` | same |
+| HTTP paths requested by Bob | `/`, `style.css`, `socket.io.min.js`, `script.js`, `/socket.io/` (the redesigned UI also loads 5 font files) | same |
 | Gallery image requests by Bob | **0** | **0** |
 | Socket.IO payloads received | 497 (694 KB) | 499 (694 KB) |
 | Image names, `norm`, `image`, `pixels`, `amplitude`, Alice-only events | **0 occurrences** | **0 occurrences** |
@@ -74,6 +106,10 @@ Bob's browser then sends what it rebuilt back to Alice (Bob → Alice), and Alic
 | grass | 2x2 | 6.72 | 31.4 | 30.62 | 7.01 | 25.53 | 24.53 | 27.81 |
 
 ![Bob's page](img/two_laptop_bob.png)
+
+### Re-run after the UI redesign (3 nodes, F = 0.97)
+
+The redesigned site was re-tested the same way with one repeater (3 nodes) and F = 0.97 (`experiments/results/two_browser_F097_2hop.json`). Bob's browser requested only the page, the stylesheet, the two scripts, 5 font files and `/socket.io/`, received 499 payloads with 0 forbidden words, and all 3 wire checks passed. All 16 images took 67 s. Bob's corrected images scored 16.0 to 27.2 dB (clicks only: 5.9 to 15.1 dB).
 
 ## Test 2: Alice and Bob as two separate command-line processes
 

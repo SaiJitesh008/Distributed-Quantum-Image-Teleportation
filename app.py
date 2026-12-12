@@ -53,6 +53,7 @@ BOB_ALLOWED = {
     "session": {"sid", "index", "total", "side", "hops", "shots", "qubits", "fidelity", "flip_q", "task"},
     "bob_batch": {"sid", "copies", "done", "format"},
     "finished": {"sid", "shots", "ebits", "classical_bits", "classical_pixel_bits"},
+    "presence": {"sender", "receiver", "eve"},
 }
 wire_log: list[dict] = []  # every event the server sent to Bob's room (for the audit endpoint)
 _lock = threading.Lock()
@@ -90,6 +91,12 @@ def gallery_image(side: int, name: str):
     return send_from_directory(GALLERY / str(side), f"{name}.png")
 
 
+@app.route("/api/info")
+def info():
+    port = int(os.environ.get("QIMTEL_PORT", "5000"))
+    return jsonify({"addresses": lan_addresses(), "port": port})
+
+
 @app.route("/api/wire")
 def wire_audit():
     """Summary of everything the server has sent to Bob's room."""
@@ -104,12 +111,48 @@ def wire_audit():
 
 
 # ------------------------------------------------------------------ sockets --
+_roles: dict[str, str] = {}  # socket id -> role
+
+
+def _broadcast_presence() -> None:
+    counts = {r: sum(1 for v in _roles.values() if v == r) for r in ("sender", "receiver", "eve")}
+    socketio.emit("presence", counts, to=["sender", "eve"])
+    emit_to_bob("presence", counts)
+
+
 @socketio.on("join")
 def on_join(data):
     role = data.get("role")
     if role in ("sender", "receiver", "eve"):
         join_room(role)
+        _roles[request.sid] = role
         emit("joined", {"role": role})
+        _broadcast_presence()
+
+
+@socketio.on("disconnect")
+def on_disconnect(*_):
+    if _roles.pop(request.sid, None):
+        _broadcast_presence()
+
+
+def lan_addresses() -> list[str]:
+    """Best-effort list of this machine's LAN IPv4 addresses (for Bob's URL)."""
+    import socket as _s
+
+    found = []
+    try:
+        with _s.socket(_s.AF_INET, _s.SOCK_DGRAM) as u:
+            u.connect(("10.255.255.255", 1))  # no packet is sent; picks the outward interface
+            found.append(u.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        for info in _s.getaddrinfo(_s.gethostname(), None, _s.AF_INET):
+            found.append(info[4][0])
+    except OSError:
+        pass
+    return [ip for i, ip in enumerate(found) if ip not in found[:i] and not ip.startswith("127.")]
 
 
 def _load_upload(data_url: str, side: int) -> np.ndarray:
@@ -236,5 +279,11 @@ def on_bob_result(data):
 
 
 if __name__ == "__main__":
+    _port = int(os.environ.get("QIMTEL_PORT", "5000"))
+    print("\n  QIMTEL is running.")
+    print(f"  Alice (this laptop): http://localhost:{_port}")
+    for ip in lan_addresses():
+        print(f"  Bob (other laptop):  http://{ip}:{_port}")
+    print()
     socketio.run(app, debug=False, host=os.environ.get("QIMTEL_HOST", "0.0.0.0"),
-                 port=int(os.environ.get("QIMTEL_PORT", "5000")), allow_unsafe_werkzeug=True)
+                 port=_port, allow_unsafe_werkzeug=True)

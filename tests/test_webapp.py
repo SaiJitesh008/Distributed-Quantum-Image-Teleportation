@@ -9,7 +9,7 @@ pytest.importorskip("flask_socketio")
 import app as webapp  # noqa: E402
 from qimtel.readout import psnr  # noqa: E402
 
-ALLOWED = {"joined", "session", "bob_batch", "finished"}
+ALLOWED = {"joined", "presence", "session", "bob_batch", "finished"}
 
 
 def _clients():

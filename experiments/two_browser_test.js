@@ -16,8 +16,8 @@ const [,, url, hops, fidelity, outPrefix] = process.argv;
   B.on('response', (r) => { if (r.url().includes('/socket.io/') && r.request().method() === 'GET') pending.push(r.text().then((t) => bobFrames.push(t)).catch(() => {})); });
   B.on('websocket', (ws) => ws.on('framereceived', (f) => bobFrames.push(typeof f.payload === 'string' ? f.payload : '<binary>')));
   for (const p of [A, B]) p.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
-  await B.goto(url); await B.click('text=BOB (receiver)');
-  await A.goto(url); await A.click('text=ALICE (sender)');
+  await B.goto(url); await B.click('#boot'); await B.click('.role-card.bob');
+  await A.goto(url); await A.click('#boot'); await A.click('.role-card.alice');
   await A.waitForSelector('.gitem');
   await A.fill('#hops', hops); await A.fill('#fidelity', fidelity);
   const t0 = Date.now();
@@ -25,7 +25,7 @@ const [,, url, hops, fidelity, outPrefix] = process.argv;
   // wait until all 16 verification rows have Bob's corrected result
   await A.waitForFunction(() => {
     const rows = document.querySelectorAll('#verify-table tbody tr');
-    return rows.length === 16 && [...rows].every((r) => r.children[3].innerText.includes('PSNR'));
+    return rows.length === 16 && [...rows].every((r) => r.children[3].innerText.includes('dB'));
   }, null, { timeout: 900000, polling: 1000 });
   const seconds = (Date.now() - t0) / 1000;
   const rows = await A.$$eval('#verify-table tbody tr', (trs) => trs.map((tr) => ({

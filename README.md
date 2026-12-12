@@ -7,6 +7,21 @@ A faithful, node-separated simulation of **teleporting quantum images through an
 > Running the nodes on separate real devices: **[docs/multi_device.md](docs/multi_device.md)**
 > Two-laptop web demo with 16 real test images, and the audit that no image data reaches Bob: **[docs/two_laptop_demo.md](docs/two_laptop_demo.md)**
 
+![QIMTEL landing page](docs/img/landing.png)
+
+### Two-laptop demo in 60 seconds
+
+On Alice's laptop (Python 3.10+):
+
+```bash
+git clone https://github.com/SaiJitesh008/Distributed-Quantum-Image-Teleportation.git
+cd Distributed-Quantum-Image-Teleportation
+python -m pip install -r requirements.txt
+python app.py          # prints the address Bob should open
+```
+
+On Bob's laptop (same Wi-Fi), open the printed `http://<alice-ip>:5000` address and click **ENTER AS BOB**. On Alice's laptop, open `http://localhost:5000`, click **ENTER AS ALICE**, then **TELEPORT ALL 16**. Full steps and troubleshooting: [docs/two_laptop_demo.md](docs/two_laptop_demo.md).
+
 | Alice: 16-image test gallery and verification of what Bob rebuilt | Bob: detector clicks only (noise), corrected image, wire inspector | Eve sees only uniformly random bits |
 |---|---|---|
 | ![](docs/img/two_laptop_alice.png) | ![](docs/img/two_laptop_bob.png) | ![](docs/img/eve.png) |
