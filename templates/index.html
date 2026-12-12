@@ -3,97 +3,82 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quantum Bridge</title>
+    <title>Quantum Image Teleportation over a Repeater Chain</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <script src="{{ url_for('static', filename='vendor/socket.io.min.js') }}"></script>
 </head>
 <body>
     <div id="role-selector" class="role-overlay">
         <div class="role-card">
-            <h2>Select Node Role</h2>
+            <h2>Select node role</h2>
+            <p class="hint">Open one browser tab per role (they can be on different machines on the same LAN).</p>
             <div class="role-buttons">
-                <button onclick="setRole('sender')" class="primary-btn">SENDER</button>
-                <button onclick="setRole('receiver')" class="primary-btn">RECEIVER</button>
+                <button onclick="setRole('sender')" class="primary-btn">ALICE (sender)</button>
+                <button onclick="setRole('receiver')" class="primary-btn">BOB (receiver)</button>
+                <button onclick="setRole('eve')" class="primary-btn">EVE (classical tap)</button>
             </div>
         </div>
     </div>
-    
+
     <div class="glass-bg"></div>
-    
+
     <header>
-        <h1>QUANTUM BRIDGE</h1>
-        <p>Image Teleportation Simulation</p>
+        <h1>QUANTUM IMAGE TELEPORTATION</h1>
+        <p>QPIE image &rarr; entanglement-swapping repeater chain &rarr; shot-by-shot reconstruction</p>
     </header>
 
     <main class="container">
-        <!-- SENDER NODE -->
-        <section id="sender-node" class="node-panel">
-            <div class="node-header">
-                <span class="status-dot online"></span>
-                <h2>SENDER</h2>
-            </div>
-            <div class="upload-area" id="drop-zone">
-                <p>Upload image to teleport</p>
-                <input type="file" id="file-input" hidden>
+        <!-- ALICE -->
+        <section id="sender-node" class="node-panel hidden">
+            <div class="node-header"><span class="status-dot online"></span><h2>ALICE</h2></div>
+            <div class="upload-area">
+                <p>Image to teleport</p>
+                <input type="file" id="file-input" accept="image/*" hidden>
                 <button onclick="document.getElementById('file-input').click()">CHOOSE IMAGE</button>
+            </div>
+            <div class="controls">
+                <label>Grid <select id="side"><option>4</option><option>8</option><option selected>16</option><option>32</option></select></label>
+                <label>Hops <input id="hops" type="number" min="1" max="4" value="2"></label>
+                <label>Link fidelity F <input id="fidelity" type="number" min="0.5" max="1" step="0.01" value="1.0"></label>
+                <label>Bob's task <select id="task"><option value="reconstruct">Reconstruct image</option><option value="edges">Quantum edge detection (QHED)</option></select></label>
+                <label>Copies (shots) <input id="shots" type="number" min="16" max="8192" step="16" value="1024"></label>
             </div>
             <div id="sender-preview-container" class="image-container hidden">
                 <img id="sender-preview" src="" alt="Preview">
-                <button id="teleport-btn" class="primary-btn">INITIATE TELEPORT</button>
+                <button id="teleport-btn" class="primary-btn">TELEPORT</button>
             </div>
             <div id="sender-status" class="status-msg">Waiting...</div>
         </section>
 
-        <!-- RELAY -->
-        <section id="relay-center">
-            <div class="transmission-path">
-                <div class="channel-label">QUANTUM CHANNEL</div>
-                <div class="lane-line quantum"></div>
-                <div class="quantum-particle" id="quantum-blob"></div>
-            </div>
-
-            <div class="transmission-path">
-                <div class="channel-label">CLASSICAL CHANNEL</div>
-                <div class="lane-line classical"></div>
-                <div class="classical-packet" id="classical-bit"></div>
-            </div>
-
-            <div class="packet-inspector">
-                <h3>TRAFFIC LOG</h3>
-                <div id="packet-log" class="log-window">
-                    <div class="log-entry">Waiting...</div>
-                </div>
-                <div class="security-badge">
-                    ENCRYPTION ACTIVE
-                </div>
-            </div>
+        <!-- EVE -->
+        <section id="eve-node" class="node-panel hidden">
+            <div class="node-header"><span class="status-dot waiting"></span><h2>EVE (classical channel)</h2></div>
+            <p class="hint">Every classical bit exchanged by Alice, the repeaters and Bob. Without Bob's qubits they are a one-time pad: uniformly random and independent of the image.</p>
+            <canvas id="eve-canvas" width="256" height="256"></canvas>
+            <div id="eve-stats" class="status-msg">No traffic yet.</div>
         </section>
 
-        <!-- RECEIVER NODE -->
-        <section id="receiver-node" class="node-panel">
-            <div class="node-header">
-                <span class="status-dot waiting"></span>
-                <h2>RECEIVER</h2>
-            </div>
+        <!-- BOB -->
+        <section id="receiver-node" class="node-panel hidden">
+            <div class="node-header"><span class="status-dot waiting"></span><h2>BOB</h2></div>
+            <p class="hint">Bob receives no pixels and no state vector. Each teleported copy gives him one measurement outcome; the image emerges as the histogram fills.</p>
             <div class="result-display">
                 <div class="canvas-wrapper">
-                    <h3>SCRAMBLED (NOISE)</h3>
-                    <canvas id="noise-canvas" width="128" height="128"></canvas>
+                    <h3 id="raw-title">RAW ESTIMATE</h3>
+                    <canvas id="restored-canvas" width="16" height="16"></canvas>
                 </div>
-                <div class="canvas-wrapper">
-                    <h3>RESTORED IMAGE</h3>
-                    <canvas id="restored-canvas" width="128" height="128"></canvas>
-                    <button id="download-btn" class="secondary-btn hidden" onclick="downloadRestored()">DOWNLOAD PNG</button>
+                <div class="canvas-wrapper" id="mitigated-wrapper">
+                    <h3 id="mit-title">NOISE-INVERTED</h3>
+                    <canvas id="mitigated-canvas" width="16" height="16"></canvas>
                 </div>
             </div>
-            <div id="receiver-status" class="status-msg">Waiting for incoming quantum state...</div>
+            <button id="download-btn" class="secondary-btn hidden" onclick="downloadRestored()">DOWNLOAD PNG</button>
+            <div id="packet-log" class="log-window"></div>
+            <div id="receiver-status" class="status-msg">Waiting for teleported copies...</div>
         </section>
     </main>
 
-    <footer>
-        <p>Qiskit Engine | Quantum Communication Simulation</p>
-    </footer>
-
+    <footer><p>qimtel &middot; faithful node-separated simulation &middot; see docs/paper.md</p></footer>
     <script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>
 </html>

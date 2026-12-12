@@ -1,59 +1,112 @@
 # Distributed Quantum Image Teleportation
 
-This project was developed as a team project for the college micro course "Quantum Technologies". It implements a functional simulation of a distributed quantum network designed to securely teleport small-scale images between two independent nodes using Quantum Probability Image Encoding (QPIE).
+A faithful, node-separated simulation of **teleporting quantum images through an entanglement-swapping repeater chain**. It includes an exact noise model, channel-inversion error mitigation, receiver-side quantum edge detection, hardware-ready Qiskit dynamic circuits, a multi-process network mode and a three-role web demo (Alice, Bob, Eve).
 
-## The Cause: What We Try to Tackle
+> Research write-up with every result: **[docs/paper.md](docs/paper.md)**
 
-Modern data transmission relies on classical networks where information is vulnerable to copying, sniffing, and unauthorized interception. While quantum technologies offer theoretical solutions to these problems, practical implementations face two major hurdles:
+| Bob reconstructs from 8,192 teleported copies (2 hops, F = 0.97) | Bob runs quantum edge detection on the teleported state | Eve sees only uniformly random bits |
+|---|---|---|
+| ![](docs/img/bob_reconstruct.png) | ![](docs/img/bob_edges.png) | ![](docs/img/eve.png) |
 
-1. **The Qubit Bottleneck:** Traditional methods of encoding images into quantum states, such as Flexible Representation of Quantum Images (FRQI) or Novel Enhanced Quantum Representation (NEQR), require a large number of qubits. This makes them impossible to simulate on standard classical hardware or run on current Noisy Intermediate-Scale Quantum (NISQ) processors.
-2. **The Simulation Gap:** Most quantum simulations are written as static Python scripts or Jupyter Notebooks. They run in a single environment where the "sender" and "receiver" share the same local variables, failing to capture the physical reality of a distributed network where nodes are physically separated and communication must happen over classical and quantum channels.
+## Is this real quantum teleportation?
 
-We built this project to bridge this gap by simulating a real-time, distributed system that teleports compressed image data across two separate nodes using minimal quantum resources.
+Yes. The simulator enforces the physical rules:
+- Every qubit belongs to one node, and a node can only gate or measure its own qubits.
+- Qubits move only as halves of EPR pairs sent to a *neighbouring* node.
+- The image qubits themselves never travel. They are destroyed at Alice by her Bell measurements and recreated at Bob by Pauli corrections chosen from classical bits.
+- Repeaters run real **entanglement swapping**: Bell-state measurements whose outcomes Bob folds into his correction.
+- **Bob never sees amplitudes.** Like a real receiver, he learns the image only by measuring teleported copies, one outcome per copy.
 
-## What We Did and Why
+Tests check fidelity 1.0 for random entangled registers over 1–4 hops, ownership violations, and agreement between the full protocol and the analytic model (`tests/`).
 
-We developed a web-based, role-separated quantum teleportation pipeline. The system uses a 16x16 image container, which we chose because it balances visual clarity with the computational limits of real-time classical simulation.
+### What changed from v0 (the original course project)
 
-### 1. Quantum Probability Image Encoding (QPIE)
-To solve the qubit bottleneck, we implemented QPIE. Instead of using a qubit for every pixel, QPIE encodes the normalized grayscale values of the image directly into the probability amplitudes of the quantum state. 
-* **Why:** This approach achieves exponential compression. A 16x16 image containing 256 pixels is encoded using only 8 qubits ($2^8 = 256$). Simulating the full 3-qubit teleportation circuit per pixel channel requires a total of 24 qubits, which runs stably on consumer laptops without running out of memory.
+The original circuit did correctly teleport the image qubits, but an audit found four problems:
 
-### 2. Distributed Architecture (Flask & SocketIO)
-Instead of a static script, we built a web interface that separates the roles of the two parties:
-* **Sender:** Uploads an image, which is instantly encoded into a statevector. The act of measuring the system collapses the state and destroys the original image on the sender's screen, adhering to the laws of quantum mechanics.
-* **Receiver:** Receives the scrambled quantum state vector (which looks like random noise) and the classical correction key.
-* **Why:** This structure simulates a true physical network where the quantum state and the classical key travel separately.
+| v0 claim | Finding | v1 |
+|---|---|---|
+| Double EPR pairs and entanglement swapping | `create_swapped_bridge()` was never called | Swapping runs over an h-hop chain (`qimtel/network.py`) |
+| Distributed sender and receiver | The server sent Bob's full state vector over a WebSocket, which is not physically possible | Only classical bits cross between nodes; Bob measures |
+| "Blind receiver" security | The scrambled image is the image with pixel indices XOR-permuted. We recover it with no key (`qimtel/security.py`) | The classical channel is a verified one-time pad (uniform, image-independent bits) |
+| 24 qubits needed for 16×16 | Measured qubits can be discarded | n + 2h live qubits (16 KiB instead of 256 MiB of state) |
 
-### 3. Double Entanglement and Entanglement Swapping
-The quantum bridge uses a more advanced protocol than standard single-pair teleportation. Instead of creating one Bell pair, the system creates **two independent EPR (Einstein-Podolsky-Rosen) pairs**:
-* **EPR Pair 1:** Entangles the sender's bridge qubit with an intermediate node qubit.
-* **EPR Pair 2:** Entangles the intermediate node qubit with the receiver's qubit.
+The v0 code is kept in [`legacy/`](legacy/) for reference.
 
-The intermediate node then performs a **Bell State Measurement (BSM)** on its two qubits (one from each pair), which destroys the local entanglement and **transfers (swaps)** the entanglement directly between the sender and the receiver. After the swap, the sender and receiver share an entangled state even though they were never directly connected.
-* **Why:** This Entanglement Swapping protocol is the foundation of how a real **Quantum Repeater** works and is the core mechanism for long-distance quantum communication in a Quantum Internet. It allows quantum information to travel through intermediate nodes without ever being "read" by those nodes.
+## Research contributions
 
-### 4. Strict "No-Cheating" Verification
-We removed all shortcuts from the network payload. The server does not send the original or restored image to the receiver. 
-* **Why:** To prove the security of the protocol. The receiver's browser receives only the scrambled noise. The browser must run local JavaScript math to apply the Pauli-X and Pauli-Z corrections using the classical key to reconstruct the image. Without the key, the image remains mathematically unreadable, demonstrating the "Blind Receiver" security model.
+1. **Product-channel lemma.** Teleporting an n-qubit image over h hops with Pauli noise acts as Λ^{⊗n}. With Werner links Λ is depolarising with parameter w^h, which gives exact image fidelity in closed form, checked against trajectories.
+2. **Channel-inversion mitigation.** Bob's read-out is the ideal distribution passed through n bit-flip channels, which can be inverted exactly. QPIE PSNR rises from **19.9 to 32.8 dB** (1 hop, F = 0.97).
+3. **Honest resource accounting.** Reading an image out always costs more EPR pairs than sending its pixels classically. NEQR becomes exact at about 4k copies, while QPIE needs about 32k copies for 30 dB.
+4. **Distributed quantum image processing.** Bob runs QHED edge detection on the received state without ever reconstructing the image. The edge-map correlation reaches 0.99.
+5. **Hardware path.** Qiskit dynamic circuits with feed-forward and reset (2n + 2h − 1 qubits), validated on Aer with and without noise.
 
-## Simulation Results
+## Quick start
 
-Below is the output demonstrating the quantum image reconstruction. The left side shows the scrambled state vector (received as noise), and the right side shows the successfully reconstructed image after applying the classical correction key.
+```bash
+pip install -r requirements.txt
 
-![Quantum Bridge Teleportation Result](quantum_bridge_result.png)
+# web demo: open http://localhost:5000 in three tabs (or on three machines on your LAN)
+python app.py                         # choose ALICE / BOB / EVE in each tab
 
-## Practical Applications for a 16x16 Grid
+# real multi-process network: Alice, repeaters and Bob are separate OS processes over TCP
+python -m qimtel.distributed demo --image diamond_16x16.png --side 8 --hops 3 --shots 300
 
-Because our system is optimized for low-resolution, high-value data, it can be applied to several real-world scenarios without needing to scale up the qubit count:
+# tests and all paper experiments
+python -m pytest -q
+python experiments/run_all.py         # writes experiments/results and experiments/figures
+```
 
-* **Quantum QR Authentication:** Standard Micro QR codes (11x11 or 13x13) can be padded into our 16x16 grid. Teleporting these codes creates a one-time-use digital key. Since the state collapses upon measurement, the key cannot be screenshotted or cloned.
-* **Biometric Minutiae Mapping:** Rather than transmitting complete fingerprint files, security systems map critical coordinates (minutiae points). Our 16x16 grid is ideal for sending these coordinate maps securely, ensuring biometric data is verified and immediately destroyed without being stored on hackable databases.
-* **One-Time-Password (OTP) Bitmaps:** Teleporting OTPs as 16x16 binary images instead of plain text protects financial transactions. An eavesdropper on the classical network only intercepts the correction key, which is useless without access to the physical quantum receiver node.
-* **Molecular Fingerprinting:** In pharmaceutical research, a 16x16 adjacency matrix can represent the atomic bonds of a chemical compound. Labs can teleport these matrices to check if they are working on the same molecule without sharing the actual chemical formula, protecting valuable intellectual property.
+### Docker
 
-## Future Scope
+```bash
+docker build -t qimtel .
+docker run -p 5000:5000 qimtel
+```
 
-* **Integration with Physical Hardware:** Transitioning the backend from the local Qiskit statevector simulator to actual physical quantum processors using IBM Quantum Runtime.
-* **Noise and Error Mitigation:** Implementing error mitigation algorithms to preserve image fidelity when executing the 24-qubit circuit on noisy, real-world NISQ devices.
-* **Parallel Tiling for Higher Resolutions:** Developing a segmentation pipeline that breaks larger images (such as medical scans) into independent 16x16 blocks, teleporting them in parallel, and reassembling them at the destination node.
+The container runs the Flask-SocketIO server on port 5000. Any container host (Render, Fly.io, Railway, a VM) can run it unchanged.
+
+### Library use
+
+```python
+import numpy as np
+from qimtel import encode_qpie, NoiseModel, teleport_and_measure, psnr
+
+img = np.random.randint(0, 256, (16, 16)).astype(float)
+res = teleport_and_measure(encode_qpie(img), shots=2**15, hops=2,
+                           noise=NoiseModel(link_fidelity=0.97), mitigate=True)
+print(psnr(img, res.image), psnr(img, res.image_mitigated))
+```
+
+## Repository layout
+
+```
+qimtel/
+  statevector.py      labelled-qubit simulator with measure-and-discard (qubit recycling)
+  network.py          ownership-enforcing network, EPR distribution, swapping, teleportation
+  noise.py            Werner links, gate depolarising, measurement and memory errors
+  encodings.py        QPIE, FRQI, NEQR encoders and shot-based decoders
+  analytics.py        product-channel model, exact fidelity, bit-flip inversion
+  readout.py          faithful and fast teleport-and-measure pipelines, PSNR and SSIM
+  qhed.py             quantum Hadamard edge detection at the receiver
+  security.py         legacy key-less attack, classical-channel statistics
+  qiskit_circuits.py  dynamic circuits for IBM hardware and Aer
+  distributed.py      TCP quantum back-end and per-node processes
+app.py, templates/, static/   web demo (Alice / Bob / Eve)
+experiments/run_all.py        reproduces every table and figure in docs/paper.md
+tests/                        28 tests
+legacy/                       original v0 implementation
+```
+
+## References
+
+- Yao et al., *Quantum Image Processing and Its Application to Edge Detection*, PRX 7, 031041 (2017). QPIE and QHED.
+- Le, Dong & Hirota, *A flexible representation of quantum images*, QIP 10, 63 (2011). FRQI.
+- Zhang et al., *NEQR: a novel enhanced quantum representation of digital images*, QIP 12, 2833 (2013).
+- Hermans et al., *Qubit teleportation between non-neighbouring nodes in a quantum network*, Nature 605, 663 (2022).
+- Main et al., *Distributed quantum computing across an optical network link*, Nature 638 (2025).
+- Qiu, Guo & Chen, *Quantum teleportation of high-dimensional spatial modes: towards an image teleporter*, arXiv:2112.03764.
+- Coopmans et al., *NetSquid*, arXiv:2010.12535; Wu et al., *SeQUeNCe*, arXiv:2009.12000; Diadamo et al., *QuNetSim*, arXiv:2003.06397.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

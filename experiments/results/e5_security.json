@@ -1,0 +1,46 @@
+{
+ "legacy_attack": [
+  {
+   "side": 8,
+   "image": "diamond",
+   "recovered_up_to_flip": true,
+   "psnr_best_orientation": 343.1401993593807
+  },
+  {
+   "side": 8,
+   "image": "photo",
+   "recovered_up_to_flip": true,
+   "psnr_best_orientation": 327.22955328911564
+  },
+  {
+   "side": 8,
+   "image": "checker",
+   "recovered_up_to_flip": true,
+   "psnr_best_orientation": Infinity
+  },
+  {
+   "side": 16,
+   "image": "diamond",
+   "recovered_up_to_flip": false,
+   "psnr_best_orientation": 4.598381311505172
+  },
+  {
+   "side": 16,
+   "image": "photo",
+   "recovered_up_to_flip": true,
+   "psnr_best_orientation": 328.5132954290122
+  },
+  {
+   "side": 16,
+   "image": "checker",
+   "recovered_up_to_flip": true,
+   "psnr_best_orientation": Infinity
+  }
+ ],
+ "classical_channel": {
+  "bits": 86400,
+  "fraction_ones": 0.5013425925925926,
+  "uniformity_p_value": 0.42994835684619936,
+  "image_independence_p_value": 0.12440312347103291
+ }
+}

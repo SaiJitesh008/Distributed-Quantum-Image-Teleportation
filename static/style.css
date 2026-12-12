@@ -279,3 +279,15 @@ canvas {
 .dissolve {
     animation: dissolve 1s ease-out forwards;
 }
+
+/* --- qimtel v1 additions --- */
+.hint { color: #9aa3b2; font-size: 0.85rem; max-width: 520px; margin: 8px auto; }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
+.controls label { display: flex; flex-direction: column; font-size: 0.8rem; color: #9aa3b2; gap: 4px; }
+.controls input, .controls select { background: #11131a; color: white; border: 1px solid #333; border-radius: 6px; padding: 6px; }
+#eve-canvas { image-rendering: pixelated; width: 256px; height: 256px; }
+.node-panel { max-width: 640px; margin: 0 auto; }
+.container { display: flex; justify-content: center; }
+.node-panel { width: min(640px, 100%); box-sizing: border-box; }
+.result-display { display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; }
+.log-window { width: 100%; box-sizing: border-box; }
