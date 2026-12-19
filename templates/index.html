@@ -3,97 +3,230 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quantum Bridge</title>
+    <title>Quantum Image Teleportation</title>
+    <meta name="theme-color" content="#050505">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <script src="{{ url_for('static', filename='vendor/socket.io.min.js') }}"></script>
 </head>
 <body>
-    <div id="role-selector" class="role-overlay">
-        <div class="role-card">
-            <h2>Select Node Role</h2>
-            <div class="role-buttons">
-                <button onclick="setRole('sender')" class="primary-btn">SENDER</button>
-                <button onclick="setRole('receiver')" class="primary-btn">RECEIVER</button>
+<!-- ===================================================== boot screen -->
+<div id="boot" class="boot" onclick="skipBoot()">
+    <pre id="boot-log"></pre>
+    <span class="blink">CLICK TO SKIP_</span>
+</div>
+
+<!-- ===================================================== top bar -->
+<header class="topbar">
+    <div class="brand">
+        <span class="logo">|&#x3C8;&#x27E9;</span>
+        <div>
+            <div class="title">QIMTEL</div>
+            <div class="subtitle">QUANTUM IMAGE TELEPORTATION NETWORK</div>
+        </div>
+    </div>
+    <div class="presence" id="presence">
+        <span class="sys">SYS_LINK:</span>
+        <span class="pchip" data-role="sender"><i></i>ALICE</span>
+        <span class="pchip" data-role="receiver"><i></i>BOB</span>
+        <span class="pchip" data-role="eve"><i></i>EVE</span>
+        <span class="role-badge hidden" id="role-badge"></span>
+        <button class="btn back hidden" id="back-btn" onclick="goBack()" title="Leave this role and choose again">&#x2190; CHANGE ROLE</button>
+    </div>
+</header>
+<div class="ticker"><div class="ticker-track">
+    <span>QUBITS TELEPORTED, NOT PIXELS <i>&#x2605;</i></span><span>ENTANGLEMENT SWAPPING UP TO 6 NODES <i>&#x2605;</i></span><span>BELL MEASUREMENT DESTROYS THE ORIGINAL <i>&#x2605;</i></span><span>CORRECTION BITS = ONE-TIME PAD <i>&#x2605;</i></span><span>NO-CLONING ENFORCED <i>&#x2605;</i></span><span>2x2 &#xB7; 4x4 &#xB7; 8x8 &#xB7; 16x16 <i>&#x2605;</i></span>
+    <span>QUBITS TELEPORTED, NOT PIXELS <i>&#x2605;</i></span><span>ENTANGLEMENT SWAPPING UP TO 6 NODES <i>&#x2605;</i></span><span>BELL MEASUREMENT DESTROYS THE ORIGINAL <i>&#x2605;</i></span><span>CORRECTION BITS = ONE-TIME PAD <i>&#x2605;</i></span><span>NO-CLONING ENFORCED <i>&#x2605;</i></span><span>2x2 &#xB7; 4x4 &#xB7; 8x8 &#xB7; 16x16 <i>&#x2605;</i></span>
+</div></div>
+
+<!-- ===================================================== landing / role picker -->
+<section id="picker" class="picker">
+    <div class="hero">
+        <div class="hero-copy">
+            <div class="kicker">&#xA7;00 &#x2014; QUANTUM TECHNOLOGIES PROJECT</div>
+            <h1>TELEPORT AN<br>IMAGE.<br><span class="hl">SEND NO PIXELS.</span></h1>
+            <p class="lead">An image is loaded into the amplitudes of <b>2&#x2013;8 qubits</b>, sent through an entanglement-swapping repeater chain and rebuilt on another laptop from Bell-measurement correction bits alone.</p>
+            <div class="hero-cta">
+                <a class="btn primary" href="#roles">CHOOSE YOUR NODE &#x2193;</a>
+                <span class="tag">[ QUBITS EMULATED ON ALICE'S LAPTOP ]</span>
+            </div>
+        </div>
+        <div class="hero-demo">
+            <div class="demo-box"><canvas id="hero-a" width="16" height="16"></canvas><span>ALICE |&#x3C8;&#x27E9;</span></div>
+            <div class="demo-link"><i></i><i></i><i></i><i></i><i></i><b>EPR</b></div>
+            <div class="demo-box"><canvas id="hero-b" width="16" height="16"></canvas><span>BOB |&#x3C8;&#x27E9;</span></div>
+        </div>
+    </div>
+    <div class="statbar">
+        <div><b>16</b><span>TEST IMAGES</span></div>
+        <div><b>2&#x2013;8</b><span>QUBITS PER IMAGE</span></div>
+        <div><b>6</b><span>MAX NODES IN CHAIN</span></div>
+        <div><b class="ok">0</b><span>PIXELS ON THE WIRE</span></div>
+    </div>
+
+    <div class="kicker" id="roles">&#xA7;01 &#x2014; SELECT YOUR NODE</div>
+    <h2 class="sec">WHICH LAPTOP IS THIS?</h2>
+    <div class="role-grid">
+        <button class="role-card alice" onclick="setRole('sender')">
+            <span class="role-icon">A</span>
+            <h3>Alice</h3>
+            <p>Owns the image. Prepares a quantum copy, entangles it with the network and destroys it with a Bell measurement.</p>
+            <span class="go">ENTER AS ALICE &#x2197;</span>
+        </button>
+        <button class="role-card bob" onclick="setRole('receiver')">
+            <span class="role-icon">B</span>
+            <h3>Bob</h3>
+            <p>Receives qubits and correction bits only. Rebuilds the image from his own measurements.</p>
+            <span class="go">ENTER AS BOB &#x2197;</span>
+        </button>
+        <button class="role-card eve" onclick="setRole('eve')">
+            <span class="role-icon">E</span>
+            <h3>Eve</h3>
+            <p>Taps the classical channel. Sees every correction bit, and learns nothing about the image.</p>
+            <span class="go">ENTER AS EVE &#x2197;</span>
+        </button>
+    </div>
+
+    <div class="kicker">&#xA7;02 &#x2014; HOW IT WORKS</div>
+    <div class="steps">
+        <div class="step"><b>01</b><h4>ENCODE</h4><p>Alice writes the image into qubit amplitudes (QPIE). A 16x16 image fits in 8 qubits.</p></div>
+        <div class="step"><b>02</b><h4>ENTANGLE</h4><p>Neighbouring nodes share EPR pairs. Repeaters swap entanglement so Alice and Bob end up linked.</p></div>
+        <div class="step"><b>03</b><h4>BELL MEASURE</h4><p>Alice measures each image qubit with her half of a pair. Her copy is destroyed; out come 2 random bits per qubit.</p></div>
+        <div class="step"><b>04</b><h4>APPLY THE KEY</h4><p>Bob's raw clicks are noise. XOR them with the correction bits and the image appears.</p></div>
+    </div>
+    <p class="fine">Two ordinary laptops have no quantum link, so the qubits are emulated on Alice's laptop and every node may only touch the qubits it owns. Nothing about the image is ever sent to Bob's laptop: the wire inspector on Bob's screen checks every message.</p>
+</section>
+
+<main id="app" class="hidden">
+<!-- ===================================================== ALICE -->
+<section id="view-sender" class="view hidden">
+    <div class="grid-2">
+        <div class="card">
+            <div class="card-h"><h3><em>&#xA7;01</em> NETWORK</h3><span class="muted" id="path-label">2 nodes</span></div>
+            <div class="netpath" id="netpath"></div>
+            <div class="settings">
+                <label>Repeaters between Alice and Bob
+                    <div class="slider-row"><input id="hops" type="range" min="1" max="5" value="1"><output id="hops-out">0</output></div>
+                </label>
+                <label>Link fidelity F (quality of each EPR pair)
+                    <div class="slider-row"><input id="fidelity" type="range" min="0.90" max="1" step="0.01" value="1"><output id="fid-out">1.00</output></div>
+                </label>
+                <label>Copies per image
+                    <select id="shots"><option value="0" selected>Auto (512 / 1k / 2k / 4k by size)</option><option>256</option><option>1024</option><option>4096</option><option>8192</option><option>16384</option></select>
+                </label>
+                <label>Bob's task
+                    <select id="task"><option value="reconstruct">Rebuild the image</option><option value="edges">Quantum edge detection (QHED)</option></select>
+                </label>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-h"><h3><em>&#xA7;02</em> CONNECT BOB</h3></div>
+            <p class="muted">On Bob's laptop (same Wi-Fi), open:</p>
+            <div id="urls" class="urls"></div>
+            <p class="muted small">Then click <b>Bob</b>. The chips in the top bar turn green when each role is online.</p>
+            <div class="card-h" style="margin-top:18px"><h3><em>&#x25B8;</em> STATUS</h3></div>
+            <div id="sender-status" class="status">Choose an image below.</div>
+            <div class="progress"><div id="alice-bar"></div></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-h">
+            <h3><em>&#xA7;03</em> TEST IMAGES</h3>
+            <div class="actions">
+                <label class="btn ghost">UPLOAD YOUR OWN
+                    <input type="file" id="file-input" accept="image/*" hidden>
+                </label>
+                <select id="side" title="Grid size for uploads"><option>2</option><option>4</option><option>8</option><option selected>16</option><option>32</option></select>
+                <button id="teleport-selected" class="btn" disabled>TELEPORT SELECTED</button>
+                <button id="teleport-all" class="btn primary">TELEPORT ALL 16 &#x2197;</button>
+                <button id="stop-btn" class="btn stop" disabled title="Stop the whole run so you can start again">&#x25A0; STOP</button>
+            </div>
+        </div>
+        <div id="gallery" class="gallery"></div>
+    </div>
+
+    <div class="card">
+        <div class="card-h"><h3><em>&#xA7;04</em> VERIFICATION</h3><span class="muted small">Bob sends back what he rebuilt; scored against Alice's original</span></div>
+        <div class="table-wrap">
+            <table id="verify-table" class="vtable">
+                <thead><tr><th>Image</th><th>Alice's original</th><th>Bob before key<br><span class="small muted">detector clicks only</span></th><th>Bob after key<br><span class="small muted">clicks XOR correction bits</span></th><th>+ noise mitigation<br><span class="small muted">auto, only when F &lt; 1</span></th><th class="eve-col">Eve's attempt<br><span class="small muted">correction bits only</span></th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<!-- ===================================================== BOB -->
+<section id="view-receiver" class="view hidden">
+    <div class="card">
+        <div class="card-h"><h3 id="bob-title">Waiting for Alice...</h3><span class="muted" id="bob-meta"></span></div>
+        <div class="progress"><div id="bob-bar"></div></div>
+        <div class="panels">
+            <figure class="panel">
+                <canvas id="c-raw"></canvas>
+                <figcaption><b id="t-raw">Before key</b><span id="s-raw">detector clicks of Bob's qubits, uncorrected</span></figcaption>
+            </figure>
+            <div class="xor">&#x2295;<span>correction<br>bits</span></div>
+            <figure class="panel">
+                <canvas id="c-corr"></canvas>
+                <figcaption><b id="t-corr">After key</b><span id="s-corr">Bob's rebuilt image</span></figcaption>
+            </figure>
+            <figure class="panel" id="mit-panel">
+                <canvas id="c-mit"></canvas>
+                <figcaption><b>+ noise mitigation</b><span id="mit-cap">needs F &lt; 1</span></figcaption>
+            </figure>
+        </div>
+        <div class="stats" id="bob-stats"></div>
+    </div>
+    <div class="grid-2">
+        <div class="card">
+            <div class="card-h"><h3><em>&#xA7;02</em> WIRE INSPECTOR</h3><span class="muted small">everything that reached this laptop</span></div>
+            <table id="wire-table" class="vtable compact"><thead><tr><th>Event</th><th>Messages</th><th>Bytes</th><th>Fields</th></tr></thead><tbody></tbody></table>
+            <ul id="wire-checks" class="checks"></ul>
+        </div>
+        <div class="card">
+            <div class="card-h"><h3><em>&#xA7;03</em> RECEIVED IMAGES</h3><span class="muted small">after key</span></div>
+            <div id="bob-history" class="history"></div>
+        </div>
+    </div>
+</section>
+
+<!-- ===================================================== EVE -->
+<section id="view-eve" class="view hidden">
+    <div class="card">
+        <div class="card-h"><h3><em>&#xA7;01</em> <span id="eve-title">WAITING FOR TRAFFIC</span></h3><span class="muted" id="eve-meta"></span></div>
+        <div class="progress eve"><div id="eve-bar"></div></div>
+        <div class="panels">
+            <figure class="panel eve-guess">
+                <canvas id="eve-guess"></canvas>
+                <figcaption><b>Eve's best guess</b><span id="eve-guess-cap">built from the correction bits alone</span></figcaption>
+            </figure>
+            <div class="eve-explain">
+                <h4>HOW EVE ATTACKS</h4>
+                <p>For every copy Eve reads the same correction bits Bob gets. She knows the protocol, so she knows which bits flip which qubit, but she never sees Bob's detector clicks. Her best move is to treat the X-correction pattern of each copy as the pixel address and build a histogram, exactly as Bob does.</p>
+                <p>Bob's image needs <b>clicks XOR bits</b>. The bits on their own are uniformly random, so Eve's histogram is flat noise however many copies she collects. Alice's screen scores Eve's guess against the real image, next to Bob's.</p>
             </div>
         </div>
     </div>
-    
-    <div class="glass-bg"></div>
-    
-    <header>
-        <h1>QUANTUM BRIDGE</h1>
-        <p>Image Teleportation Simulation</p>
-    </header>
+    <div class="grid-2">
+        <div class="card">
+            <div class="card-h"><h3><em>&#xA7;02</em> INTERCEPTED BITS</h3><span class="muted small">latest 4,096</span></div>
+            <canvas id="eve-canvas" class="eve-canvas"></canvas>
+        </div>
+        <div class="card">
+            <div class="card-h"><h3><em>&#xA7;03</em> WHAT EVE LEARNS</h3></div>
+            <div class="big" id="eve-frac">-</div>
+            <p class="muted">fraction of 1s (0.5 = pure coin flips)</p>
+            <div id="eve-stats" class="status">No traffic yet.</div>
+            <p class="muted small">Teleportation's correction bits are a one-time pad: uniformly random and independent of the image. Without Bob's qubits they are useless.</p>
+            <div class="card-h" style="margin-top:18px"><h3><em>&#x25B8;</em> EVE'S GUESSES</h3></div>
+            <div id="eve-history" class="history"></div>
+        </div>
+    </div>
+</section>
+</main>
 
-    <main class="container">
-        <!-- SENDER NODE -->
-        <section id="sender-node" class="node-panel">
-            <div class="node-header">
-                <span class="status-dot online"></span>
-                <h2>SENDER</h2>
-            </div>
-            <div class="upload-area" id="drop-zone">
-                <p>Upload image to teleport</p>
-                <input type="file" id="file-input" hidden>
-                <button onclick="document.getElementById('file-input').click()">CHOOSE IMAGE</button>
-            </div>
-            <div id="sender-preview-container" class="image-container hidden">
-                <img id="sender-preview" src="" alt="Preview">
-                <button id="teleport-btn" class="primary-btn">INITIATE TELEPORT</button>
-            </div>
-            <div id="sender-status" class="status-msg">Waiting...</div>
-        </section>
-
-        <!-- RELAY -->
-        <section id="relay-center">
-            <div class="transmission-path">
-                <div class="channel-label">QUANTUM CHANNEL</div>
-                <div class="lane-line quantum"></div>
-                <div class="quantum-particle" id="quantum-blob"></div>
-            </div>
-
-            <div class="transmission-path">
-                <div class="channel-label">CLASSICAL CHANNEL</div>
-                <div class="lane-line classical"></div>
-                <div class="classical-packet" id="classical-bit"></div>
-            </div>
-
-            <div class="packet-inspector">
-                <h3>TRAFFIC LOG</h3>
-                <div id="packet-log" class="log-window">
-                    <div class="log-entry">Waiting...</div>
-                </div>
-                <div class="security-badge">
-                    ENCRYPTION ACTIVE
-                </div>
-            </div>
-        </section>
-
-        <!-- RECEIVER NODE -->
-        <section id="receiver-node" class="node-panel">
-            <div class="node-header">
-                <span class="status-dot waiting"></span>
-                <h2>RECEIVER</h2>
-            </div>
-            <div class="result-display">
-                <div class="canvas-wrapper">
-                    <h3>SCRAMBLED (NOISE)</h3>
-                    <canvas id="noise-canvas" width="128" height="128"></canvas>
-                </div>
-                <div class="canvas-wrapper">
-                    <h3>RESTORED IMAGE</h3>
-                    <canvas id="restored-canvas" width="128" height="128"></canvas>
-                    <button id="download-btn" class="secondary-btn hidden" onclick="downloadRestored()">DOWNLOAD PNG</button>
-                </div>
-            </div>
-            <div id="receiver-status" class="status-msg">Waiting for incoming quantum state...</div>
-        </section>
-    </main>
-
-    <footer>
-        <p>Qiskit Engine | Quantum Communication Simulation</p>
-    </footer>
-
-    <script src="{{ url_for('static', filename='script.js') }}"></script>
+<footer class="foot"><span>QIMTEL &#x2726; DISTRIBUTED QUANTUM IMAGE TELEPORTATION</span><span>QUBITS EMULATED ON ALICE'S LAPTOP &#x2726; SEE docs/two_laptop_demo.md</span></footer>
+<script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>
 </html>

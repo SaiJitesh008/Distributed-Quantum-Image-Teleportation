@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qimtel"
+version = "1.0.0"
+description = "Faithful simulation of quantum image teleportation over entanglement-swapping repeater networks"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26", "scipy>=1.11", "pillow>=10.0", "scikit-image>=0.22"]
+
+[project.optional-dependencies]
+qiskit = ["qiskit>=1.2", "qiskit-aer>=0.15"]
+web = ["flask>=3.0", "flask-socketio>=5.3", "simple-websocket>=1.0"]
+experiments = ["matplotlib>=3.8"]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["qimtel"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

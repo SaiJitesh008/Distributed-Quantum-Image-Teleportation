@@ -1,0 +1,154 @@
+{
+ "hops": 1,
+ "fidelity": 0.97,
+ "seconds": 35.066,
+ "rows": [
+  {
+   "image": "2/grass 2x2",
+   "no_correction": "\nPSNR 7.01 dB",
+   "corrected": "\nPSNR 25.53 dB",
+   "mitigated": "\nPSNR 24.53 dB"
+  },
+  {
+   "image": "2/brick 2x2",
+   "no_correction": "\nPSNR 7.31 dB",
+   "corrected": "\nPSNR 22.23 dB",
+   "mitigated": "\nPSNR 34.62 dB"
+  },
+  {
+   "image": "2/page 2x2",
+   "no_correction": "\nPSNR 9.28 dB",
+   "corrected": "\nPSNR 26.97 dB",
+   "mitigated": "\nPSNR 31.06 dB"
+  },
+  {
+   "image": "2/checkerboard 2x2",
+   "no_correction": "\nPSNR 6.52 dB",
+   "corrected": "\nPSNR 18.19 dB",
+   "mitigated": "\nPSNR 26.85 dB"
+  },
+  {
+   "image": "4/hubble 4x4",
+   "no_correction": "\nPSNR 11.41 dB",
+   "corrected": "\nPSNR 28.65 dB",
+   "mitigated": "\nPSNR 31.91 dB"
+  },
+  {
+   "image": "4/text 4x4",
+   "no_correction": "\nPSNR 10.58 dB",
+   "corrected": "\nPSNR 28.98 dB",
+   "mitigated": "\nPSNR 27.8 dB"
+  },
+  {
+   "image": "4/clock 4x4",
+   "no_correction": "\nPSNR 9.83 dB",
+   "corrected": "\nPSNR 25.04 dB",
+   "mitigated": "\nPSNR 27.39 dB"
+  },
+  {
+   "image": "4/retina 4x4",
+   "no_correction": "\nPSNR 9.2 dB",
+   "corrected": "\nPSNR 21.31 dB",
+   "mitigated": "\nPSNR 26.16 dB"
+  },
+  {
+   "image": "8/moon 8x8",
+   "no_correction": "\nPSNR 15.4 dB, SSIM 0.081",
+   "corrected": "\nPSNR 24.25 dB, SSIM 0.928",
+   "mitigated": "\nPSNR 23.71 dB, SSIM 0.933"
+  },
+  {
+   "image": "8/coins 8x8",
+   "no_correction": "\nPSNR 13.47 dB, SSIM 0.096",
+   "corrected": "\nPSNR 27.81 dB, SSIM 0.981",
+   "mitigated": "\nPSNR 26.23 dB, SSIM 0.976"
+  },
+  {
+   "image": "8/phantom 8x8",
+   "no_correction": "\nPSNR 10.05 dB, SSIM 0.028",
+   "corrected": "\nPSNR 22.24 dB, SSIM 0.965",
+   "mitigated": "\nPSNR 24.55 dB, SSIM 0.976"
+  },
+  {
+   "image": "8/rocket 8x8",
+   "no_correction": "\nPSNR 13.5 dB, SSIM 0.037",
+   "corrected": "\nPSNR 28.47 dB, SSIM 0.981",
+   "mitigated": "\nPSNR 27.57 dB, SSIM 0.978"
+  },
+  {
+   "image": "16/coffee 16x16",
+   "no_correction": "\nPSNR 11.58 dB, SSIM -0.046",
+   "corrected": "\nPSNR 22.91 dB, SSIM 0.909",
+   "mitigated": "\nPSNR 22.04 dB, SSIM 0.904"
+  },
+  {
+   "image": "16/horse 16x16",
+   "no_correction": "\nPSNR 7.65 dB, SSIM 0.009",
+   "corrected": "\nPSNR 18.04 dB, SSIM 0.921",
+   "mitigated": "\nPSNR 19.46 dB, SSIM 0.953"
+  },
+  {
+   "image": "16/cat 16x16",
+   "no_correction": "\nPSNR 14.58 dB, SSIM -0.015",
+   "corrected": "\nPSNR 21.27 dB, SSIM 0.858",
+   "mitigated": "\nPSNR 20.13 dB, SSIM 0.849"
+  },
+  {
+   "image": "16/cameraman 16x16",
+   "no_correction": "\nPSNR 10.22 dB, SSIM 0.029",
+   "corrected": "\nPSNR 20.49 dB, SSIM 0.852",
+   "mitigated": "\nPSNR 19.92 dB, SSIM 0.854"
+  }
+ ],
+ "checks": [
+  [
+   "ok",
+   "No pixel, amplitude, brightness or image-name field received"
+  ],
+  [
+   "ok",
+   "No Alice-only messages received"
+  ],
+  [
+   "ok",
+   "Only protocol events received (session, bob_batch, finished)"
+  ]
+ ],
+ "wireTable": [
+  [
+   "joined",
+   "1",
+   "21",
+   "role"
+  ],
+  [
+   "session",
+   "16",
+   "2,471",
+   "sid, index, total, side, hops, shots, qubits, fidelity, flip_q, task"
+  ],
+  [
+   "bob_batch",
+   "480",
+   "682,545",
+   "sid, copies, done, format"
+  ],
+  [
+   "finished",
+   "16",
+   "1,596",
+   "sid, shots, ebits, classical_bits, classical_pixel_bits"
+  ]
+ ],
+ "bob_ws_frames": 499,
+ "bob_ws_bytes": 694430,
+ "forbidden_hits": [],
+ "float_numbers_in_frames": 32,
+ "bob_http_requests": [
+  "/",
+  "/static/style.css",
+  "/static/vendor/socket.io.min.js",
+  "/static/script.js",
+  "/socket.io/"
+ ]
+}
