@@ -1,3 +1,5 @@
+> **Note:** the original version of this project (v0) now lives in [`legacy/`](legacy/). Version 1 is being rebuilt in `qimtel/`.
+
 # Distributed Quantum Image Teleportation
 
 This project was developed as a team project for the college micro course "Quantum Technologies". It implements a functional simulation of a distributed quantum network designed to securely teleport small-scale images between two independent nodes using Quantum Probability Image Encoding (QPIE).
